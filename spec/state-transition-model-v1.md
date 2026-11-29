@@ -81,8 +81,8 @@ stateDiagram-v2
 
 | 名前 | 発生源 |
 |---|---|
-| HEAD_PET | 頭のタッチセンサー（持続または繰り返しのタッチ＝なでられた） |
-| FACE_TOUCH | 顔の短いタッチ（頭センサーの短押し／画面タッチ） |
+| HEAD_PET | GPIO16 の頭タッチセンサー（TTP223、タッチ中 High。500ms 持続、または 1.5 秒以内に 3 回） |
+| FACE_TOUCH | 画面の短いタップ（500ms 未満）。画面の長押し・こすり、頭センサーの短押しは対象外 |
 | CONVERSATION | 会話が1ターン終わった（SPEAKING 終了） |
 | TICK_1MIN | 1分タイマー |
 | IDLE_10MIN | 最後の関わり（なでる/顔タッチ/会話）から10分経過（繰り返し発火）。パラメータ変更やボタン操作だけではリセットされない |
@@ -164,8 +164,8 @@ parameters:
   boredom:    { min: 0, max: 100, initial: 20 }
 
 triggers:
-  HEAD_PET:   { source: head_touch_sensor, pattern: sustained_or_repeated }
-  FACE_TOUCH: { source: head_touch_sensor, pattern: short }
+  HEAD_PET:   { source: gpio16_ttp223, pattern: sustained_or_repeated }
+  FACE_TOUCH: { source: screen_touch, pattern: short }
   CONVERSATION: { source: sdk_mode, pattern: speaking_finished }
   TICK_1MIN:  { source: timer, interval_sec: 60 }
   IDLE_10MIN: { source: no_interaction, after_sec: 600, repeat: true, reset_by: [HEAD_PET, FACE_TOUCH, CONVERSATION] }

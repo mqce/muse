@@ -1,4 +1,5 @@
 extern "C" {
+#include "driver/gpio.h"
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_timer.h"
@@ -6,6 +7,7 @@ extern "C" {
 #include "freertos/task.h"
 #include "muse_board.h"
 #include "muse_chat.h"
+#include "muse_input.h"
 #include "muse_link.h"
 #include "muse_settings.h"
 #include "muse_state.h"
@@ -64,11 +66,18 @@ bool looking = false;
 int lookIndex = 0;
 uint32_t lookAt = 0;
 
-bool touchDown = false;
-uint32_t touchDownAt = 0;
-bool petFired = false;
-uint32_t tapTimes[3] = {};
-int tapCount = 0;
+bool screenDown = false;
+uint32_t screenDownAt = 0;
+
+bool headTouchReady = false;
+bool headDown = false;
+uint32_t headDownAt = 0;
+bool headPetFired = false;
+uint32_t headTapTimes[3] = {};
+int headTapCount = 0;
+
+bool talkTouchReady = false;
+bool talkDown = false;
 
 muse_mode_t prevMode = MUSE_MODE_BOOT;
 
@@ -368,56 +377,51 @@ void updateSelfPlay(uint32_t now)
     }
 }
 
-void handleTouch(uint32_t now)
+void fireHeadPet(uint32_t now)
+{
+    stateMachine.onHeadPet(now);
+    queuePetVoice();
+    if (!conversationMode(muse_state_mode(nullptr))) {
+        startPetOverlay(now);
+    }
+    if (stateMachine.state() == MuseIdleState::Happy) {
+        ESP_LOGI(kTag, "happy pet hand flap (servo stub)");
+    }
+}
+
+bool initActiveHighTouch(gpio_num_t gpio, const char* name)
+{
+    gpio_config_t cfg = {};
+    cfg.pin_bit_mask = 1ULL << gpio;
+    cfg.mode = GPIO_MODE_INPUT;
+    cfg.pull_up_en = GPIO_PULLUP_DISABLE;
+    cfg.pull_down_en = GPIO_PULLDOWN_ENABLE;
+    cfg.intr_type = GPIO_INTR_DISABLE;
+    if (gpio_config(&cfg) != ESP_OK) {
+        ESP_LOGE(kTag, "%s GPIO%d init failed", name, static_cast<int>(gpio));
+        return false;
+    }
+    ESP_LOGI(kTag, "%s GPIO%d active-high", name, static_cast<int>(gpio));
+    return true;
+}
+
+void handleScreenTouch(uint32_t now)
 {
     const muse_board_t* board = muse_board_get();
     int16_t x = 0;
     int16_t y = 0;
     const bool down = board != nullptr && board->touch_read != nullptr && board->touch_read(&x, &y);
 
-    if (down && !touchDown) {
-        touchDown = true;
-        touchDownAt = now;
-        petFired = false;
-        if (tapCount > 0 && static_cast<int32_t>(now - tapTimes[tapCount - 1]) > static_cast<int32_t>(kTapWindowMs)) {
-            tapCount = 0;
-        }
-        if (tapCount < kTapPetCount) {
-            tapTimes[tapCount++] = now;
-        }
-        if (tapCount >= kTapPetCount) {
-            tapCount = 0;
-            stateMachine.onHeadPet(now);
-            queuePetVoice();
-            if (!conversationMode(muse_state_mode(nullptr))) {
-                startPetOverlay(now);
-            }
-            if (stateMachine.state() == MuseIdleState::Happy) {
-                ESP_LOGI(kTag, "happy pet hand flap (servo stub)");
-            }
-        }
+    if (down && !screenDown) {
+        screenDown = true;
+        screenDownAt = now;
         return;
     }
 
-    if (down && touchDown && !petFired &&
-        static_cast<int32_t>(now - touchDownAt) >= static_cast<int32_t>(kPetHoldMs)) {
-        petFired = true;
-        tapCount = 0;
-        stateMachine.onHeadPet(now);
-        queuePetVoice();
-        if (!conversationMode(muse_state_mode(nullptr))) {
-            startPetOverlay(now);
-        }
-        if (stateMachine.state() == MuseIdleState::Happy) {
-            ESP_LOGI(kTag, "happy pet hand flap (servo stub)");
-        }
-        return;
-    }
-
-    if (!down && touchDown) {
-        const uint32_t held = now - touchDownAt;
-        touchDown = false;
-        if (!petFired && held < kShortTouchMs) {
+    if (!down && screenDown) {
+        const uint32_t held = now - screenDownAt;
+        screenDown = false;
+        if (held < kShortTouchMs) {
             stateMachine.onFaceTouch(now);
             queueTouchClip(MUSE_CLIP_TOUCH);
             if (!conversationMode(muse_state_mode(nullptr))) {
@@ -425,6 +429,55 @@ void handleTouch(uint32_t now)
             }
         }
     }
+}
+
+void handleHeadTouch(uint32_t now)
+{
+    if (!headTouchReady) {
+        return;
+    }
+    const bool down = gpio_get_level(GPIO_NUM_16) == 1;
+
+    if (down && !headDown) {
+        headDown = true;
+        headDownAt = now;
+        headPetFired = false;
+        if (headTapCount > 0 &&
+            static_cast<int32_t>(now - headTapTimes[headTapCount - 1]) > static_cast<int32_t>(kTapWindowMs)) {
+            headTapCount = 0;
+        }
+        if (headTapCount < kTapPetCount) {
+            headTapTimes[headTapCount++] = now;
+        }
+        if (headTapCount >= kTapPetCount) {
+            headTapCount = 0;
+            headPetFired = true;
+            fireHeadPet(now);
+        }
+        return;
+    }
+
+    if (down && headDown && !headPetFired &&
+        static_cast<int32_t>(now - headDownAt) >= static_cast<int32_t>(kPetHoldMs)) {
+        headPetFired = true;
+        headTapCount = 0;
+        fireHeadPet(now);
+    } else if (!down && headDown) {
+        headDown = false;
+    }
+}
+
+void handleTalkTouch()
+{
+    if (!talkTouchReady) {
+        return;
+    }
+    const bool down = gpio_get_level(GPIO_NUM_17) == 1;
+    if (down == talkDown) {
+        return;
+    }
+    talkDown = down;
+    muse_input_touch_talk(down);
 }
 
 void playSideEffects(uint32_t now)
@@ -454,10 +507,14 @@ void faceTask(void*)
     stateMachine.begin(now);
     applyIdle(stateMachine.state(), now, true);
     prevMode = muse_state_mode(nullptr);
+    headTouchReady = initActiveHighTouch(GPIO_NUM_16, "head touch");
+    talkTouchReady = initActiveHighTouch(GPIO_NUM_17, "talk touch");
 
     for (;;) {
         now = nowMs();
-        handleTouch(now);
+        handleScreenTouch(now);
+        handleHeadTouch(now);
+        handleTalkTouch();
 
         if (petOverlay && static_cast<int32_t>(now - petUntil) >= 0) {
             clearPetOverlay();

@@ -13,5 +13,5 @@ idf_component_register(
     INCLUDE_DIRS "."
     PRIV_INCLUDE_DIRS "${MUSE_ROOT}/src"
     REQUIRES muse
-    PRIV_REQUIRES esp_timer
+    PRIV_REQUIRES esp_timer esp_driver_gpio
 )

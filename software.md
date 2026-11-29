@@ -19,7 +19,7 @@ Muse Gadget SDK（ESP-IDF）上で顔表示・タッチ入力・状態遷移・V
 | `tools/build.ps1` | Mode 付きエントリポイント |
 | `tools/build_muse_sdk.ps1` | パッチ適用・アセット変換・`idf.py` 呼び出し |
 
-タッチ入力はボード API（`muse_board_t::touch_read`）経由。表示は `display.h` の API を `sdk/face/display_idf.cpp` が実装する。
+画面タッチはボード API（`muse_board_t::touch_read`）経由。頭なでは GPIO16、会話 PTT は GPIO17 のタッチセンサー。表示は `display.h` の API を `sdk/face/display_idf.cpp` が実装する。
 
 ## ビルド
 
@@ -98,9 +98,19 @@ IDLE サブステート:
 
 タッチ（画面）:
 
-- 短押し → 顔タッチ（たいくつ −10、ねむいときねむけ −10）
-- 500ms ホールド、または 1.5 秒以内に 3 回タップ → なで（幸福度 +1、たいくつ −20）
-- なで／タッチの瞬間、目 `eyes_squeeze`・口 M1 を約 1.2 秒重ねる
+- 500ms 未満のタップ → 顔タッチ（たいくつ −10、ねむいときねむけ −10）
+- 長押しやこすりは無視する
+
+頭タッチ（GPIO16、TTP223、タッチ中 High、未接続時はプルダウンで Low）:
+
+- 500ms ホールド、または 1.5 秒以内に 3 回タッチ → なで（幸福度 +1、たいくつ −20）
+
+会話タッチ（GPIO17、TTP223、タッチ中 High、未接続時はプルダウンで Low）:
+
+- 触っているあいだだけ会話（プッシュ・トゥ・トーク）。BOOT ボタンと同じ経路（`muse_input_touch_talk`）
+- BOOT ボタンも従来どおり使える
+
+なで／顔タッチの瞬間、目 `eyes_squeeze`・口 M1 を約 1.2 秒重ねる。
 
 ## 顔（表情レイヤー）
 
