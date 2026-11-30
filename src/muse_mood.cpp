@@ -28,6 +28,8 @@ void MuseMoodMachine::begin(uint32_t nowMs)
     linkDownWhileSleeping_ = false;
     pendingHappy_ = false;
     pendingWake_ = false;
+    autoTickPaused_ = false;
+    pauseAt_ = 0;
 }
 
 void MuseMoodMachine::clampParams()
@@ -212,19 +214,21 @@ void MuseMoodMachine::update(uint32_t nowMs, bool conversationActive, bool linkF
         linkFatalLatched_ = false;
     }
 
-    while (static_cast<int32_t>(nowMs - lastTickAt_) >= static_cast<int32_t>(kTickMs)) {
-        lastTickAt_ += kTickMs;
-        if (state_ == MuseIdleState::Sleeping) {
-            applySleepTick();
-        } else {
-            // NetworkError でも起きている扱いでパラメータは進む（遷移だけ止まる）
-            applyAwakeTick();
+    if (!autoTickPaused_) {
+        while (static_cast<int32_t>(nowMs - lastTickAt_) >= static_cast<int32_t>(kTickMs)) {
+            lastTickAt_ += kTickMs;
+            if (state_ == MuseIdleState::Sleeping) {
+                applySleepTick();
+            } else {
+                // NetworkError でも起きている扱いでパラメータは進む（遷移だけ止まる）
+                applyAwakeTick();
+            }
         }
-    }
 
-    while (static_cast<int32_t>(nowMs - nextIdle10At_) >= 0) {
-        nextIdle10At_ += kIdle10MinMs;
-        params_.happiness = clampi(params_.happiness - 3, kHappinessMin, kHappinessMax);
+        while (static_cast<int32_t>(nowMs - nextIdle10At_) >= 0) {
+            nextIdle10At_ += kIdle10MinMs;
+            params_.happiness = clampi(params_.happiness - 3, kHappinessMin, kHappinessMax);
+        }
     }
 
     // Call sustain tracking.
@@ -239,6 +243,45 @@ void MuseMoodMachine::update(uint32_t nowMs, bool conversationActive, bool linkF
     }
 
     advanceIdle(nowMs, linkFatalLatched_);
+}
+
+void MuseMoodMachine::setParams(uint32_t nowMs, int happiness, int sleepiness, int boredom)
+{
+    params_.happiness = clampi(happiness, kHappinessMin, kHappinessMax);
+    params_.sleepiness = clampi(sleepiness, kMeterMin, kMeterMax);
+    params_.boredom = clampi(boredom, kMeterMin, kMeterMax);
+    if (params_.happiness > 0) {
+        happinessZeroTracking_ = false;
+    }
+    if (params_.boredom < 80 || state_ != MuseIdleState::Normal) {
+        boredomHighTracking_ = false;
+        nextCallAt_ = 0;
+    }
+    reevaluate(nowMs, linkFatalLatched_);
+    pendingHappy_ = false;
+    pendingWake_ = false;
+}
+
+void MuseMoodMachine::setAutoTickPaused(bool paused, uint32_t nowMs)
+{
+    if (paused == autoTickPaused_) {
+        return;
+    }
+    if (paused) {
+        pauseAt_ = nowMs;
+        autoTickPaused_ = true;
+        return;
+    }
+    const uint32_t dt = nowMs - pauseAt_;
+    lastTickAt_ += dt;
+    nextIdle10At_ += dt;
+    autoTickPaused_ = false;
+}
+
+void MuseMoodMachine::discardPendingEffects()
+{
+    pendingHappy_ = false;
+    pendingWake_ = false;
 }
 
 void MuseMoodMachine::onHeadPet(uint32_t nowMs)

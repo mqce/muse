@@ -29,6 +29,11 @@ public:
     // SPEAKING 終了後に呼ぶ
     void onConversationEnd(uint32_t nowMs);
 
+    void setParams(uint32_t nowMs, int happiness, int sleepiness, int boredom);
+    void setAutoTickPaused(bool paused, uint32_t nowMs);
+    bool autoTickPaused() const { return autoTickPaused_; }
+    void discardPendingEffects();
+
     MuseIdleState state() const { return state_; }
     MuseParams params() const { return params_; }
 
@@ -78,4 +83,7 @@ private:
 
     bool pendingHappy_ = false;
     bool pendingWake_ = false;
+
+    bool autoTickPaused_ = false;
+    uint32_t pauseAt_ = 0;
 };

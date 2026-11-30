@@ -2,6 +2,7 @@
 
 extern "C" {
 #include "muse_board.h"
+#include "muse_settings.h"
 
 esp_err_t esp_lv_adapter_pause(int timeout_ms);
 }
@@ -30,7 +31,7 @@ void fillSwapped(uint8_t* dst, int stride, int row, int rows, void* arg)
 
 namespace display {
 
-bool begin(uint8_t brightness)
+bool begin()
 {
     const muse_board_t* board = muse_board_get();
     if (board == nullptr || board->draw_frame == nullptr) {
@@ -40,9 +41,11 @@ bool begin(uint8_t brightness)
     // that also puts the touch controller into deep sleep.
     esp_lv_adapter_pause(-1);
     if (board->set_brightness != nullptr) {
-        int pct = brightness * 100 / 255;
+        int pct = muse_settings_brightness();
         if (pct < 10) {
             pct = 10;
+        } else if (pct > 100) {
+            pct = 100;
         }
         board->set_brightness(pct);
     }

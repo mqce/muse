@@ -4,6 +4,8 @@ idf_component_register(
     SRCS
         "face_task.cpp"
         "display_idf.cpp"
+        "debug_ui.cpp"
+        "debug_draw.cpp"
         "${MUSE_ROOT}/src/face_renderer.cpp"
         "${MUSE_ROOT}/src/face_anim.cpp"
         "${MUSE_ROOT}/src/muse_mood.cpp"

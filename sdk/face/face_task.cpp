@@ -14,6 +14,7 @@ extern "C" {
 #include "muse_wifi.h"
 }
 
+#include "debug_ui.h"
 #include "display.h"
 #include "face_anim.h"
 #include "face_renderer.h"
@@ -24,8 +25,9 @@ extern "C" {
 namespace {
 
 constexpr char kTag[] = "muse_face";
-constexpr uint8_t kBrightness = 200;
 constexpr uint32_t kMouthStepMs = 150;
+constexpr int kSwipeMin = 70;
+constexpr int kTapSlop = 24;
 constexpr uint32_t kPetOverlayMs = 1200;
 constexpr uint32_t kShortTouchMs = 500;
 constexpr uint32_t kPetHoldMs = 500;
@@ -42,6 +44,7 @@ constexpr uint32_t kLookHoldMs = 450;
 FaceRenderer renderer(face_assets::bg);
 FaceAnimator animator(renderer);
 MuseMoodMachine stateMachine;
+DebugUi debugUi;
 
 MuseIdleState applied = MuseIdleState::Normal;
 int appliedEyeBand = -1;
@@ -68,6 +71,10 @@ uint32_t lookAt = 0;
 
 bool screenDown = false;
 uint32_t screenDownAt = 0;
+int16_t screenStartX = 0;
+int16_t screenStartY = 0;
+int16_t screenLastX = 0;
+int16_t screenLastY = 0;
 
 bool headTouchReady = false;
 bool headDown = false;
@@ -381,7 +388,7 @@ void fireHeadPet(uint32_t now)
 {
     stateMachine.onHeadPet(now);
     queuePetVoice();
-    if (!conversationMode(muse_state_mode(nullptr))) {
+    if (!debugUi.visible() && !conversationMode(muse_state_mode(nullptr))) {
         startPetOverlay(now);
     }
     if (stateMachine.state() == MuseIdleState::Happy) {
@@ -412,16 +419,40 @@ void handleScreenTouch(uint32_t now)
     int16_t y = 0;
     const bool down = board != nullptr && board->touch_read != nullptr && board->touch_read(&x, &y);
 
+    if (debugUi.visible()) {
+        debugUi.handleTouch(down, x, y, now, stateMachine);
+        return;
+    }
+
     if (down && !screenDown) {
         screenDown = true;
         screenDownAt = now;
+        screenStartX = screenLastX = x;
+        screenStartY = screenLastY = y;
+        return;
+    }
+
+    if (down && screenDown) {
+        screenLastX = x;
+        screenLastY = y;
         return;
     }
 
     if (!down && screenDown) {
-        const uint32_t held = now - screenDownAt;
         screenDown = false;
-        if (held < kShortTouchMs) {
+        const int dx = screenLastX - screenStartX;
+        const int dy = screenLastY - screenStartY;
+        if (dy >= kSwipeMin && dy >= (dx < 0 ? -dx : dx) + 16) {
+            if (petOverlay) {
+                clearPetOverlay();
+            }
+            debugUi.open(now);
+            return;
+        }
+        const uint32_t held = now - screenDownAt;
+        const int adx = dx < 0 ? -dx : dx;
+        const int ady = dy < 0 ? -dy : dy;
+        if (held < kShortTouchMs && adx < kTapSlop && ady < kTapSlop) {
             stateMachine.onFaceTouch(now);
             queueTouchClip(MUSE_CLIP_TOUCH);
             if (!conversationMode(muse_state_mode(nullptr))) {
@@ -497,7 +528,7 @@ void faceTask(void*)
 {
     muse_settings_set_sleep_s(0);
 
-    if (!display::begin(kBrightness) || !renderer.begin()) {
+    if (!display::begin() || !renderer.begin() || !debugUi.begin()) {
         ESP_LOGE(kTag, "face: init failed");
         vTaskDelete(nullptr);
         return;
@@ -513,17 +544,45 @@ void faceTask(void*)
     for (;;) {
         now = nowMs();
         handleScreenTouch(now);
+        if (!debugUi.visible() && debugUi.consumeClosed()) {
+            applyIdle(stateMachine.state(), now, true);
+        }
         handleHeadTouch(now);
         handleTalkTouch();
 
         if (petOverlay && static_cast<int32_t>(now - petUntil) >= 0) {
             clearPetOverlay();
-            applyIdle(stateMachine.state(), now, true);
+            if (!debugUi.visible()) {
+                applyIdle(stateMachine.state(), now, true);
+            }
         }
 
         const muse_mode_t mode = muse_state_mode(nullptr);
         const bool wasConversation = conversationMode(prevMode);
         const bool isConversation = conversationMode(mode);
+
+        if (debugUi.visible() &&
+            (isConversation || mode == MUSE_MODE_OFF || mode == MUSE_MODE_BOOT || debugUi.idleTimedOut(now))) {
+            debugUi.close(stateMachine, now);
+            applyIdle(stateMachine.state(), now, true);
+        }
+
+        if (debugUi.visible()) {
+            stateMachine.update(now, false, linkFatalNow());
+            if (touchClipSet) {
+                if (touchClip == MUSE_CLIP_NONE) {
+                    muse_clip_cancel();
+                } else {
+                    muse_clip_play(touchClip);
+                }
+                touchClipSet = false;
+            }
+            debugUi.poll(now, stateMachine, mode);
+            debugUi.render(stateMachine, mode);
+            prevMode = mode;
+            vTaskDelay(pdMS_TO_TICKS(5));
+            continue;
+        }
 
         if (prevMode == MUSE_MODE_SPEAKING && mode == MUSE_MODE_IDLE) {
             stateMachine.onConversationEnd(now);
