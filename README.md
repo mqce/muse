@@ -10,11 +10,13 @@
 | ---- | ---- |
 | [hardware.md](hardware.md) | ボード、機構、電源・配線、ピン割当て |
 | [software.md](software.md) | 状態遷移、表情、ビルド・構成（Muse Gadget SDK / ESP-IDF） |
+| [DECISIONS.md](DECISIONS.md) | 決定ログ（決まったことの正本） |
+| [AGENTS.md](AGENTS.md) | Cursor／きなこ共通の共有ルール |
 
 ## 構成の概要
 
 - **制御・表示・音声**：Waveshare ESP32-S3-Touch-AMOLED-1.75
-- **首**：ピッチ／ロール（差動、Feetech SCS0009 ×2）
+- **首**：ヨー／ロール（ベベルギア差動、Feetech SCS0009 ×2）
 - **手**：左右各1軸のパタパタ（SCS0009 ×2、首と共通シリアルバス）
 - **サーボ配線**：拡張ヘッダの空きUART（RX／TX）。PWMサーボは使わない
 - **入力**：頭タッチ（GPIO16）／会話 PTT（GPIO17）／画面タップ

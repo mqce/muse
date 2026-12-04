@@ -19,7 +19,7 @@ Muse Gadget SDK（ESP-IDF）上で顔表示・タッチ入力・状態遷移・V
 | `tools/build.ps1` | Mode 付きエントリポイント |
 | `tools/build_muse_sdk.ps1` | パッチ適用・アセット変換・`idf.py` 呼び出し |
 
-画面タッチはボード API（`muse_board_t::touch_read`）経由。頭なでは GPIO16、会話 PTT は GPIO17 のタッチセンサー。表示は `display.h` の API を `sdk/face/display_idf.cpp` が実装する。
+画面タッチはボード API（`muse_board_t::touch_read`）経由。頭なでは GPIO16、会話 PTT は GPIO17 のタッチセンサー（PTT のトリガー方式は再検討中で未決。現行実装はこのタッチ方式。[DECISIONS.md](DECISIONS.md) 参照）。表示は `display.h` の API を `sdk/face/display_idf.cpp` が実装する。
 
 ## ビルド
 
@@ -75,7 +75,7 @@ SDK トークン未設定でもビルドは通る。実機ペアリング前に 
 
 SDK のモード（BOOT / IDLE / LISTENING / THINKING / SPEAKING / ERROR / OFF）を最上位とし、IDLE 配下にムードのサブステートを持つ。詳細・数値は [spec/state-transition-model-v1.md](spec/state-transition-model-v1.md) と [spec/state_model.yaml](spec/state_model.yaml)。
 
-パラメータ（RAM のみ）:
+パラメータ（RAM のみ。電源 OFF 時の永続化は未決）:
 
 | 名前 | 範囲 | 初期値 |
 | ---- | ---- | ------ |
@@ -109,6 +109,7 @@ IDLE サブステート:
 
 - 触っているあいだだけ会話（プッシュ・トゥ・トーク）。BOOT ボタンと同じ経路（`muse_input_touch_talk`）
 - BOOT ボタンも従来どおり使える
+- ※トリガー方式は未決（2026-12-01 に再検討へ）。候補は顔の長押し（CST9217、保持 0.5〜0.8 秒）とお腹の物理ボタン。上記は現行実装の仕様
 
 なで／顔タッチの瞬間、目 `eyes_squeeze`・口 M1 を約 1.2 秒重ねる。
 
