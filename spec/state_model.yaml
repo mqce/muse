@@ -35,5 +35,5 @@ transitions:
 overlays:
   - { name: SELF_PLAY, when: "boredom >= 70 and state in [NORMAL, HAPPY]", behavior: "時々キョロキョロ (顔) / 手パタパタ (サーボ)" }
   - { name: HAND_FLAP, when: "trigger == HEAD_PET and state == HAPPY", behavior: "手をペンギン式にパタパタ (サーボのみ、顔には出さない)" }
-  - { name: PET_EYES, when: "trigger in [HEAD_PET, FACE_TOUCH]", behavior: "目を >< (eyes_squeeze、エラーと同じ)、口を通常の口 (M1) に固定して短時間差し替え" }
-  - { name: CALL, when: "state == NORMAL and boredom >= 80 sustained 1min", behavior: "「おーい」(事前作成WAV) を再生", repeat_min: 10, until: "boredom < 80 or state != NORMAL" }
+  - { name: PET_EYES, when: "trigger in [HEAD_PET, FACE_TOUCH]", behavior: "目をエラーと同じつぶれ目、口を通常の口に固定して短時間差し替え" }
+  - { name: CALL, when: "state == NORMAL and boredom >= 80 sustained 1min", behavior: "「ねえねえ」(事前作成WAV) を再生", repeat_min: 10, until: "boredom < 80 or state != NORMAL" }

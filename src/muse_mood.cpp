@@ -27,6 +27,7 @@ void MuseMoodMachine::begin(uint32_t nowMs)
     linkFatalLatched_ = false;
     linkDownWhileSleeping_ = false;
     pendingHappy_ = false;
+    pendingDrowsy_ = false;
     pendingWake_ = false;
     autoTickPaused_ = false;
     pauseAt_ = 0;
@@ -54,6 +55,9 @@ void MuseMoodMachine::enter(MuseIdleState next)
     state_ = next;
     if (next == MuseIdleState::Happy && prev != MuseIdleState::Happy) {
         pendingHappy_ = true;
+    }
+    if (next == MuseIdleState::Drowsy && prev != MuseIdleState::Drowsy) {
+        pendingDrowsy_ = true;
     }
     if (prev == MuseIdleState::Sleeping && next == MuseIdleState::Normal) {
         pendingWake_ = true;
@@ -259,6 +263,7 @@ void MuseMoodMachine::setParams(uint32_t nowMs, int happiness, int sleepiness, i
     }
     reevaluate(nowMs, linkFatalLatched_);
     pendingHappy_ = false;
+    pendingDrowsy_ = false;
     pendingWake_ = false;
 }
 
@@ -281,6 +286,7 @@ void MuseMoodMachine::setAutoTickPaused(bool paused, uint32_t nowMs)
 void MuseMoodMachine::discardPendingEffects()
 {
     pendingHappy_ = false;
+    pendingDrowsy_ = false;
     pendingWake_ = false;
 }
 
@@ -326,6 +332,15 @@ bool MuseMoodMachine::consumeEnteredHappy()
         return false;
     }
     pendingHappy_ = false;
+    return true;
+}
+
+bool MuseMoodMachine::consumeEnteredDrowsy()
+{
+    if (!pendingDrowsy_) {
+        return false;
+    }
+    pendingDrowsy_ = false;
     return true;
 }
 

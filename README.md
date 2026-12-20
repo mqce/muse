@@ -10,6 +10,8 @@
 | ---- | ---- |
 | [hardware.md](hardware.md) | ボード、機構、電源・配線、ピン割当て |
 | [software.md](software.md) | 状態遷移、表情、ビルド・構成（Muse Gadget SDK / ESP-IDF） |
+| [DECISIONS.md](DECISIONS.md) | 決定ログ（決まったことの正本） |
+| [AGENTS.md](AGENTS.md) | Cursor／きなこ共通の共有ルール |
 | [spec/face-v4.md](spec/face-v4.md) | 12状態の顔と静止画 |
 | [spec/state-actions-v1.md](spec/state-actions-v1.md) | 12状態の顔・首・手のアクション |
 

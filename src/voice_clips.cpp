@@ -45,21 +45,27 @@ extern "C" const int16_t *muse_clip_pcm(muse_clip_id_t id, size_t *frames)
         case MUSE_CLIP_HAPPY:
             *frames = voice_clips::happy_frames;
             return voice_clips::happy;
-        case MUSE_CLIP_THINKING:
-            *frames = voice_clips::thinking_frames;
-            return voice_clips::thinking;
-        case MUSE_CLIP_CALL:
-            *frames = voice_clips::call_frames;
-            return voice_clips::call;
+        case MUSE_CLIP_NEE_NEE:
+            *frames = voice_clips::nee_nee_frames;
+            return voice_clips::nee_nee;
         case MUSE_CLIP_TOUCH:
             *frames = voice_clips::touch_frames;
             return voice_clips::touch;
-        case MUSE_CLIP_GIGGLE:
-            *frames = voice_clips::giggle_frames;
-            return voice_clips::giggle;
         case MUSE_CLIP_EHEHE:
             *frames = voice_clips::ehehe_frames;
             return voice_clips::ehehe;
+        case MUSE_CLIP_LAUGH_SHORT:
+            *frames = voice_clips::laugh_short_2_frames;
+            return voice_clips::laugh_short_2;
+        case MUSE_CLIP_SLEEPY_1:
+            *frames = voice_clips::sleepy_1_frames;
+            return voice_clips::sleepy_1;
+        case MUSE_CLIP_SLEEPY_2:
+            *frames = voice_clips::sleepy_2_frames;
+            return voice_clips::sleepy_2;
+        case MUSE_CLIP_WAA:
+            *frames = voice_clips::waa_frames;
+            return voice_clips::waa;
         default:
             *frames = 0;
             return nullptr;

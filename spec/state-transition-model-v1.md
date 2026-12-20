@@ -131,16 +131,18 @@ stateDiagram-v2
   サーボ側の振る舞いとし、顔の画像には含まない
 - なで/タッチ反応: なでられた（HEAD_PET）/ 顔タッチ（FACE_TOUCH）の瞬間、目をエラーと同じつぶれ目にし、
   口を通常の口に固定して、短時間差し替える
-- 呼びかけ「おーい」: たいくつが高いまま続いたとき（たいくつ ≥ 80 が1分継続）、「おーい」と声を出して呼ぶ。
+- 呼びかけ「ねえねえ」: たいくつが高いまま続いたとき（たいくつ ≥ 80 が1分継続）、「ねえねえ」と声を出して呼ぶ。
   発動は通常（NORMAL）のときだけ。ねむい・ねてる間は発動せず、表示中の吹き出しも消える。
   たいくつ が下がるまで10分間隔で繰り返す。再生は事前作成WAV（下記）なので TTS サーバーの状態に依存しない
 
 ### 事前作成WAVボイス
 
-固定の短いセリフは、VOICEVOX（話者: 雨晴はう）で事前に合成した WAV をデバイスに保存して再生する。
-TTS 経路を通さないので、Windows PC が止まっていても出せるのが利点。
+固定の短いセリフは、Muse 通話モードの声を録音して切り出した WAV をデバイスに保存して再生する（2026-12-20改定。旧版は VOICEVOX・雨晴はう）。
+TTS 経路を通さないので、Windows PC が止まっていても出せるのが利点。一覧は `spec/fixed-voice-lines.md`。
 
-- 第1弾の候補: 「おーい」（呼びかけ）
+- 採用: 起きたよ／ふんふん／ねえねえ（呼びかけ）／眠いよぅ・ねむくなってきた…（DROWSY突入時にランダムで1回）／笑い声・えへへ（なでられ抽選）／あっ（顔タップ）／わー（持ち上げられた時、検知は未実装）
+- なでられ抽選は100%発声: ふんふん50%／笑い30%／えへへ20%
+- 「ふむふむ」（考え中のつなぎ）は廃止: リアルタイム通話ではつなぎを入れるタイミングがないため
 - 相槌（「うんうん」等）は見送り: LISTENING 中の再生はマイクが自分の声を拾ってしまうため
 - 容量の目安: 24kHz / 16bit / モノラルで 1秒 ≈ 48KB。数十個でもフラッシュ（16MB）に収まる
 
@@ -185,7 +187,7 @@ overlays:
   - { name: SELF_PLAY, when: "boredom >= 70 and state in [NORMAL, HAPPY]", behavior: "時々キョロキョロ (顔) / 手パタパタ (サーボ)" }
   - { name: HAND_FLAP, when: "trigger == HEAD_PET and state == HAPPY", behavior: "手をペンギン式にパタパタ (サーボのみ、顔には出さない)" }
   - { name: PET_EYES, when: "trigger in [HEAD_PET, FACE_TOUCH]", behavior: "目をエラーと同じつぶれ目、口を通常の口に固定して短時間差し替え" }
-  - { name: CALL, when: "state == NORMAL and boredom >= 80 sustained 1min", behavior: "「おーい」(事前作成WAV) を再生", repeat_min: 10, until: "boredom < 80 or state != NORMAL" }
+  - { name: CALL, when: "state == NORMAL and boredom >= 80 sustained 1min", behavior: "「ねえねえ」(事前作成WAV) を再生", repeat_min: 10, until: "boredom < 80 or state != NORMAL" }
 ```
 
 ## 8. 今後の検討点（サンプルでは未決定）

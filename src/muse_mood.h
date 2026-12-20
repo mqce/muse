@@ -38,6 +38,7 @@ public:
     MuseParams params() const { return params_; }
 
     bool consumeEnteredHappy();
+    bool consumeEnteredDrowsy();
     bool consumeWokeUp();
     // 通常かつたいくつ ≥80 が1分続いたら true（呼び出し側で再生し、間隔は機械側で更新）
     bool takeCallCue(uint32_t nowMs);
@@ -82,6 +83,7 @@ private:
     bool linkDownWhileSleeping_ = false;
 
     bool pendingHappy_ = false;
+    bool pendingDrowsy_ = false;
     bool pendingWake_ = false;
 
     bool autoTickPaused_ = false;

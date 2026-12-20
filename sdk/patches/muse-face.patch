@@ -7496,7 +7496,7 @@ diff --git a/esp32/components/muse/muse_voice.c b/esp32/components/muse/muse_voi
 index ef7807a..4b076b6 100644
 --- a/esp32/components/muse/muse_voice.c
 +++ b/esp32/components/muse/muse_voice.c
-@@ -1,2002 +1,2084 @@
+@@ -1,2002 +1,2067 @@
 -/*
 - * Copyright (c) Meta Platforms, Inc. and affiliates.
 - *
@@ -8321,11 +8321,13 @@ index ef7807a..4b076b6 100644
 +    MUSE_CLIP_NONE = 0,
 +    MUSE_CLIP_WAKE_UP,
 +    MUSE_CLIP_HAPPY,
-+    MUSE_CLIP_THINKING,
-+    MUSE_CLIP_CALL,
++    MUSE_CLIP_NEE_NEE,
 +    MUSE_CLIP_TOUCH,
-+    MUSE_CLIP_GIGGLE,
 +    MUSE_CLIP_EHEHE,
++    MUSE_CLIP_LAUGH_SHORT,
++    MUSE_CLIP_SLEEPY_1,
++    MUSE_CLIP_SLEEPY_2,
++    MUSE_CLIP_WAA,
 +} muse_clip_id_t;
 +bool muse_clip_take(muse_clip_id_t *id);
 +const int16_t *muse_clip_pcm(muse_clip_id_t id, size_t *frames);
@@ -9219,7 +9221,7 @@ index ef7807a..4b076b6 100644
 -        was_ready = true;
 -        s_waiting = false;
 +    muse_clip_id_t id;
-+    if (!muse_clip_take(&id) || id == MUSE_CLIP_NONE || id == MUSE_CLIP_THINKING) {
++    if (!muse_clip_take(&id) || id == MUSE_CLIP_NONE) {
          return false;
      }
 -    int64_t now = esp_timer_get_time();
@@ -10192,14 +10194,6 @@ index ef7807a..4b076b6 100644
 +    int64_t t0 = esp_timer_get_time();
 +    int64_t last_audio_us = t0;
 +    *delivered = false;
-+    size_t think_frames = 0;
-+    size_t think_pos = 0;
-+    const int16_t *think_pcm = muse_clip_pcm(MUSE_CLIP_THINKING, &think_frames);
-+    bool think_on = think_pcm != NULL && think_frames > 0;
-+    if (think_on) {
-+        muse_clip_ensure_volume();
-+        ESP_LOGI(TAG, "thinking filler %.2fs", (double)think_frames / MUSE_AUDIO_RATE);
-+    }
 +    for (;;) {
 +        muse_state_poke();   /* an active turn is activity: don't auto-sleep mid-reply */
 +        muse_hatch_ev_t ev;
@@ -10263,7 +10257,6 @@ index ef7807a..4b076b6 100644
 +            atomic_store(&s_reply_waiting, false);
 +            if (!speaking) {
 +                speaking = true;
-+                think_on = false;
 +                muse_state_set_mode(MUSE_MODE_SPEAKING);
 +                ESP_LOGI(TAG, "reply audio after %.2fs", (esp_timer_get_time() - t0) / 1e6);
 +            }
@@ -10276,16 +10269,6 @@ index ef7807a..4b076b6 100644
 +            muse_state_set_progress(!incomplete[0] && played ? 1 : 0);
 +            ESP_LOGI(TAG, "reply progress: %s", incomplete[0] ? "incomplete" : "complete");
 +            break;
-+        } else if (!speaking && !done && think_on) {
-+            size_t left = think_frames - think_pos;
-+            size_t nfill = left > MUSE_AUDIO_CHUNK ? MUSE_AUDIO_CHUNK : left;
-+            if (nfill) {
-+                muse_audio_write(think_pcm + think_pos, nfill);
-+                think_pos += nfill;
-+                if (think_pos >= think_frames) {
-+                    think_on = false;
-+                }
-+            }
 +        } else if (speaking) {
 +            /* Between messages: keep the speaker fed so it doesn't replay stale DMA. */
 +            muse_state_set_level(0);
