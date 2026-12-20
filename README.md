@@ -14,13 +14,17 @@
 | [AGENTS.md](AGENTS.md) | Cursor／きなこ共通の共有ルール |
 | [spec/face-v4.md](spec/face-v4.md) | 12状態の顔と静止画 |
 | [spec/state-actions-v1.md](spec/state-actions-v1.md) | 12状態の顔・首・手のアクション |
+| [spec/state-transition-model-v1.md](spec/state-transition-model-v1.md) | 状態遷移モデル |
+| [spec/state_model.yaml](spec/state_model.yaml) | 状態遷移モデルの機械可読版 |
+| [spec/debug-settings-screen-spec.md](spec/debug-settings-screen-spec.md) | デバッグ設定画面 |
+| [spec/fixed-voice-lines.md](spec/fixed-voice-lines.md) | 固定セリフ一覧 |
 
 ## 構成の概要
 
 - **制御・表示・音声**：Waveshare ESP32-S3-Touch-AMOLED-1.75
 - **首**：ピッチ／ヨー（Feetech SCS0009 ×2）。ロールは無し
 - **手**：左右各1軸のパタパタ（SCS0009 ×2、首と共通シリアルバス）
-- **サーボ配線**：拡張ヘッダの空きUART（RX／TX）。PWMサーボは使わない
+- **サーボ配線**：拡張ヘッダのUART0（RX／TX）。PWMサーボは使わない
 - **入力**：頭タッチ（GPIO16）／会話 PTT（GPIO17）／画面タップ
 - **電源**：USB 5V給電
 

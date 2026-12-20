@@ -18,7 +18,7 @@
 | ハードウェア構成 | `hardware.md` |
 | ソフトウェア構成・ビルド | `software.md` |
 | 状態遷移モデル等の仕様 | `spec/`（状態遷移は `spec/state-transition-model-v1.md`） |
-| 表情アセット | `face/`（PNG が正本、`src/generated/` は生成物） |
+| 表情アセット | `design/muse-expressions-v4/`（PNG が正本、`src/generated/` は生成物） |
 | 固定セリフ | `voice/` と `spec/fixed-voice-lines.md` |
 
 ## ビルド

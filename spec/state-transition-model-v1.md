@@ -125,8 +125,8 @@ stateDiagram-v2
 状態ごとの顔は [face-v4.md](face-v4.md) を正とする。旧レイヤー名（E1、M1、`eyes_squeeze` など）での対応は使わない。
 
 反応オーバーレイ（状態は変えず、一時的に重ねる振る舞い）:
-- 一人遊び: たいくつ ≥ 70 の間、通常/幸福の顔のまま時々キョロキョロする（顔側）。
-  手パタパタもするが、そちらはサーボ側の振る舞いで顔には出さない
+- 一人遊び: たいくつ ≥ 70 の間、通常/幸福のときに手をパタパタする。
+  手パタパタはサーボ側の振る舞いで、顔には出さない。サーボ動作は未実装
 - 手パタパタ（うれしい反応）: なでられて、かつ幸福度が高い（幸福ステート中）とき、手をペンギン式にパタパタする。
   サーボ側の振る舞いとし、顔の画像には含まない
 - なで/タッチ反応: なでられた（HEAD_PET）/ 顔タッチ（FACE_TOUCH）の瞬間、目をエラーと同じつぶれ目にし、
@@ -184,7 +184,7 @@ transitions:
   - { from: NETWORK_ERROR, when: "link == ONLINE and hatch == REACHABLE", to: REEVALUATE }
 
 overlays:
-  - { name: SELF_PLAY, when: "boredom >= 70 and state in [NORMAL, HAPPY]", behavior: "時々キョロキョロ (顔) / 手パタパタ (サーボ)" }
+  - { name: SELF_PLAY, when: "boredom >= 70 and state in [NORMAL, HAPPY]", behavior: "手パタパタ (サーボ)" }
   - { name: HAND_FLAP, when: "trigger == HEAD_PET and state == HAPPY", behavior: "手をペンギン式にパタパタ (サーボのみ、顔には出さない)" }
   - { name: PET_EYES, when: "trigger in [HEAD_PET, FACE_TOUCH]", behavior: "目をエラーと同じつぶれ目、口を通常の口に固定して短時間差し替え" }
   - { name: CALL, when: "state == NORMAL and boredom >= 80 sustained 1min", behavior: "「ねえねえ」(事前作成WAV) を再生", repeat_min: 10, until: "boredom < 80 or state != NORMAL" }
@@ -193,7 +193,6 @@ overlays:
 ## 8. 今後の検討点（サンプルでは未決定）
 
 - ねてる最中に話しかけられた場合の細部（会話終了時の ねむけ -40 で多くの場合は起きる、という方針までは決定）
-- NETWORK_ERROR の専用顔（接続待ちの顔が要るか）
 - パラメータの保存（電源を切っても 幸福度・ねむけ・たいくつ を覚えているか。RTCメモリ／NVS）
 - なつき度のような長期パラメータ（成長要素）は見送りで確定
 - 状態の中での小行動のバリエーション（重み付きランダムで選ぶ等）— 振る舞いは今後順次追加していく

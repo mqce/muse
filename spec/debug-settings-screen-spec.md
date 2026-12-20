@@ -72,8 +72,6 @@
 ## 関連
 
 - 状態・パラメーターの定義：`state-transition-model-v1.md`
-- 顔パーツ・音声：`kinako-cursor-package-2026-11-28-v3.zip`（正式版v3）
-- ピン割当て（確定）：`hardware-config-2026-11-29.md`（UART0＝SCSバス、GPIO16＝頭なで、GPIO17＝お腹の会話ボタン、GPIO18＝空き）
 
 ## 実装時の確定（2026-11-29）
 
