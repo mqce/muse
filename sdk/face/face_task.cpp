@@ -154,15 +154,14 @@ void queueTouchClip(muse_clip_id_t id)
 
 void queuePetVoice()
 {
+    // なでられ抽選は100%発声: ふんふん50% / 笑い30% / えへへ20%
     const uint32_t roll = esp_random() % 100;
     if (roll < 50) {
-        queueTouchClip(MUSE_CLIP_NONE);
-    } else if (roll < 70) {
-        queueTouchClip(MUSE_CLIP_GIGGLE);
-    } else if (roll < 90) {
-        queueTouchClip(MUSE_CLIP_EHEHE);
-    } else {
         queueTouchClip(MUSE_CLIP_HAPPY);
+    } else if (roll < 80) {
+        queueTouchClip(MUSE_CLIP_LAUGH_SHORT);
+    } else {
+        queueTouchClip(MUSE_CLIP_EHEHE);
     }
 }
 
@@ -519,8 +518,12 @@ void playSideEffects(uint32_t now)
     if (stateMachine.consumeEnteredHappy()) {
         muse_clip_play(MUSE_CLIP_HAPPY);
     }
+    if (stateMachine.consumeEnteredDrowsy()) {
+        // ねむい突入時に「眠いよぅ」「ねむくなってきた…」のどちらかを1回
+        muse_clip_play(esp_random() % 2 == 0 ? MUSE_CLIP_SLEEPY_1 : MUSE_CLIP_SLEEPY_2);
+    }
     if (stateMachine.takeCallCue(now)) {
-        muse_clip_play(MUSE_CLIP_CALL);
+        muse_clip_play(MUSE_CLIP_NEE_NEE);
     }
 }
 

@@ -10,7 +10,7 @@ import sys
 import wave
 from pathlib import Path
 
-CLIPS = ("wake_up", "happy", "thinking", "call", "touch", "giggle", "ehehe")
+CLIPS = ("wake_up", "happy", "nee_nee", "touch", "ehehe", "laugh_short_2", "sleepy_1", "sleepy_2", "waa")
 TARGET_RATE = 16000
 VALUES_PER_LINE = 12
 

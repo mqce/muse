@@ -7,18 +7,22 @@
 namespace voice_clips {
 
 extern const int16_t wake_up[];
-constexpr size_t wake_up_frames = 11264;
+constexpr size_t wake_up_frames = 10512;
 extern const int16_t happy[];
-constexpr size_t happy_frames = 12117;
-extern const int16_t thinking[];
-constexpr size_t thinking_frames = 13141;
-extern const int16_t call[];
-constexpr size_t call_frames = 13483;
+constexpr size_t happy_frames = 8624;
+extern const int16_t nee_nee[];
+constexpr size_t nee_nee_frames = 10049;
 extern const int16_t touch[];
-constexpr size_t touch_frames = 9728;
-extern const int16_t giggle[];
-constexpr size_t giggle_frames = 11947;
+constexpr size_t touch_frames = 4880;
 extern const int16_t ehehe[];
-constexpr size_t ehehe_frames = 11435;
+constexpr size_t ehehe_frames = 9264;
+extern const int16_t laugh_short_2[];
+constexpr size_t laugh_short_2_frames = 5776;
+extern const int16_t sleepy_1[];
+constexpr size_t sleepy_1_frames = 20768;
+extern const int16_t sleepy_2[];
+constexpr size_t sleepy_2_frames = 20192;
+extern const int16_t waa[];
+constexpr size_t waa_frames = 9520;
 
 }  // namespace voice_clips
