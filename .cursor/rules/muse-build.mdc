@@ -10,4 +10,5 @@ alwaysApply: true
 - Muse Gadget SDK / `sdk/` / 顔結合 → `sdk` / `sdk-app` / `flash`
 - **「書き込んで」「フラッシュして」→ Mode `flash`（既存 bin のみ。ビルド禁止）**
 - 実行前に選んだ Mode をユーザーに伝える
+- ユーザーがビルドを明示するまで、ビルドしない。時間がかかる
 - `fullclean` やビルド dir 削除は明示依頼があるときだけ

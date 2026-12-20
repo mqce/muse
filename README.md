@@ -10,11 +10,13 @@
 | ---- | ---- |
 | [hardware.md](hardware.md) | ボード、機構、電源・配線、ピン割当て |
 | [software.md](software.md) | 状態遷移、表情、ビルド・構成（Muse Gadget SDK / ESP-IDF） |
+| [spec/face-v4.md](spec/face-v4.md) | 12状態の顔と静止画 |
+| [spec/state-actions-v1.md](spec/state-actions-v1.md) | 12状態の顔・首・手のアクション |
 
 ## 構成の概要
 
 - **制御・表示・音声**：Waveshare ESP32-S3-Touch-AMOLED-1.75
-- **首**：ピッチ／ロール（差動、Feetech SCS0009 ×2）
+- **首**：ピッチ／ヨー（Feetech SCS0009 ×2）。ロールは無し
 - **手**：左右各1軸のパタパタ（SCS0009 ×2、首と共通シリアルバス）
 - **サーボ配線**：拡張ヘッダの空きUART（RX／TX）。PWMサーボは使わない
 - **入力**：頭タッチ（GPIO16）／会話 PTT（GPIO17）／画面タップ
@@ -28,7 +30,7 @@
 | `src/` | 顔描画・アニメ・ムード状態遷移（SDK コンポーネントから参照） |
 | `face/` | 表情 PNG アセット |
 | `voice/` | 固定セリフ WAV |
-| `spec/` | 状態遷移モデル・固定セリフ一覧 |
+| `spec/` | 状態遷移モデル・状態アクション・固定セリフ一覧 |
 | `third_party/muse-gadget-sdk/` | Muse Gadget SDK（git submodule） |
 | `tools/` | ビルド・顔／音声アセット変換スクリプト |
 

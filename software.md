@@ -14,7 +14,7 @@ Muse Gadget SDK（ESP-IDF）上で顔表示・タッチ入力・状態遷移・V
 | `src/` | 顔レイヤー合成・アニメ・ムード状態遷移、固定クリップ再生 API、生成アセット |
 | `face/` | 表情 PNG（`tools/convert_faces.py` が `src/generated/` へ変換） |
 | `voice/` | 固定セリフ WAV（`tools/convert_voice.py` が 16 kHz PCM へ変換） |
-| `spec/` | 状態遷移モデルと固定セリフ一覧 |
+| `spec/` | 状態遷移モデル・状態アクション・固定セリフ一覧 |
 | `third_party/muse-gadget-sdk/` | [muse-gadget-sdk](https://github.com/facebookincubator/muse-gadget-sdk) submodule |
 | `tools/build.ps1` | Mode 付きエントリポイント |
 | `tools/build_muse_sdk.ps1` | パッチ適用・アセット変換・`idf.py` 呼び出し |
@@ -42,7 +42,7 @@ Muse Gadget SDK（ESP-IDF）上で顔表示・タッチ入力・状態遷移・V
 ビルド時に次を行う。
 
 1. `sdk/patches/muse-face.patch` を submodule へ適用（未適用時）
-2. `tools/convert_faces.py` で `face/*.png` → `src/generated/`
+2. `tools/convert_faces.py` で従来のレイヤーを、`tools/convert_portrait.py` で固定背景と12状態の輪郭を `src/generated/` に変換
 3. `tools/convert_voice.py` で `voice/*.wav` → `src/generated/`
 4. `sdk/voicevox/sdkconfig.defaults` を生成済み `sdkconfig` へ反映
 5. `idf.py`（対象ボード Waveshare 1.75、ビルド dir `build-muse-waveshare-s3-175`）
@@ -73,7 +73,7 @@ SDK トークン未設定でもビルドは通る。実機ペアリング前に 
 
 ## 状態遷移
 
-SDK のモード（BOOT / IDLE / LISTENING / THINKING / SPEAKING / ERROR / OFF）を最上位とし、IDLE 配下にムードのサブステートを持つ。詳細・数値は [spec/state-transition-model-v1.md](spec/state-transition-model-v1.md) と [spec/state_model.yaml](spec/state_model.yaml)。
+SDK のモード（BOOT / IDLE / LISTENING / THINKING / SPEAKING / ERROR / OFF）を最上位とし、IDLE 配下にムードのサブステートを持つ。詳細・数値は [spec/state-transition-model-v1.md](spec/state-transition-model-v1.md) と [spec/state_model.yaml](spec/state_model.yaml)。顔・首・手のアクションは [spec/state-actions-v1.md](spec/state-actions-v1.md)。
 
 パラメータ（RAM のみ）:
 
@@ -110,26 +110,17 @@ IDLE サブステート:
 - 触っているあいだだけ会話（プッシュ・トゥ・トーク）。BOOT ボタンと同じ経路（`muse_input_touch_talk`）
 - BOOT ボタンも従来どおり使える
 
-なで／顔タッチの瞬間、目 `eyes_squeeze`・口 M1 を約 1.2 秒重ねる。
+なで／顔タッチの瞬間、目をエラーと同じつぶれ目、口を通常の口にして約 1.2 秒重ねる。
 
-## 顔（表情レイヤー）
+## 顔
 
-レイヤー順は bg → 目 → 口。パーツ名は `face/` の PNG stem。
+状態ごとの顔は [spec/face-v4.md](spec/face-v4.md) を正とする。静止画は `design/muse-expressions-v4/`。
 
-| 状態 | 基本表情 | アニメ |
-| ---- | -------- | ------ |
-| 通常 | E1 + M1 | まばたき |
-| 幸福 | E4 + M4 | なし |
-| すねてる | E2 + `mouth_frown` | なし |
-| ねむい | ねむけに応じ E1→E2→E3 + M1 | E1 のあいだは通常と同じまばたき |
-| ねてる | E3 + M1 | なし |
-| 接続エラー / ERROR | `eyes_squeeze` + `mouth_frown` | なし |
-| LISTENING | E3 + M1 | 時々開眼 |
-| THINKING | 上目 + `mouth_flat` | キョロキョロ |
-| SPEAKING | E1 + 口パク M2↔M3 | 150ms 交代 |
-| BOOT / OFF | E3 + M1 | なし |
+12状態の顔は [固定背景](face/anim/plate.png) に左右の目と口を描く。背景は肌・頬・輪郭だけを含む 466×466 の PNG。第4案の原画から各部品の上端と下端を横方向に各65点ずつ抽出し、実機にはその座標と背景の RGB565 を入れる。エラーのつぶった目だけは線で描く。原画の解析は PC 側だけで行う。
 
-たいくつ ≥ 70 かつ通常／幸福のとき、時々上目でキョロキョロ（一人遊び）。手パタパタはサーボ未配線のためログのみ。
+状態のあいだでは、部品の幅と上下の輪郭を経過時間に沿って補間する。まばたきでは目だけを閉じた曲線に寄せ、元の表情へ戻す。各状態の顔の動きは [spec/face-v4.md](spec/face-v4.md) に合わせる。聞いているは通常と同じ顔とまばたきにする。考え中と起動中は寝てると同じ顔にし、8〜15 秒に1回、口を少し開いて戻す。電源オフも寝てると同じ顔にし、まばたきのあと閉じたまま止まる。接続エラーはエラーと同じ顔にし、5〜8 秒おきに一度だけ目を開けてすぐ閉じる。話している口は 150ms 周期で開閉する。静止中は再描画しない。首・手の制御は含まない。なでや顔タッチの一時反応は従来のレイヤー `face/*.png` を使う。
+
+Windows では Python、Pillow、NumPy と Tk を使い、リポジトリ直下から `python tools/preview_states.py` で確認する。`1`〜`9` と `0` で通常からエラー、`q` 起動中、`w` 電源オフ、`Space` まばたき、`Esc` 終了。プレビューは原画から直接輪郭を読み、実機と同じタイミング設定を使う。色は実機では RGB565 に丸められる。
 
 ## 固定セリフ（デバイス内 WAV）
 

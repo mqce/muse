@@ -11,6 +11,7 @@ idf_component_register(
         "${MUSE_ROOT}/src/muse_mood.cpp"
         "${MUSE_ROOT}/src/voice_clips.cpp"
         "${MUSE_ROOT}/src/generated/face_assets.cpp"
+        "${MUSE_ROOT}/src/generated/normal_face_assets.cpp"
         "${MUSE_ROOT}/src/generated/voice_clips_data.cpp"
     INCLUDE_DIRS "."
     PRIV_INCLUDE_DIRS "${MUSE_ROOT}/src"

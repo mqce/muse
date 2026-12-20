@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "face_layer.h"
+#include "portrait_raster.h"
 
 struct Expression {
     const FaceLayer* eyes;
@@ -24,6 +25,7 @@ public:
 
     bool begin();
     void setExpression(const Expression& expression);
+    void drawPortrait(const portrait::Pose& pose, bool full, bool mouthChanged);
     // nullptr restores the expression's own layer
     void overrideEyes(const FaceLayer* eyes);
     void overrideMouth(const FaceLayer* mouth);

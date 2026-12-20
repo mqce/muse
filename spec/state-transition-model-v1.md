@@ -120,28 +120,17 @@ stateDiagram-v2
 | IDLE.NETWORK_ERROR | Link が ONLINE かつ VM到達が REACHABLE | パラメータで再判定したサブステート | 回復時に固定の状態へは戻らない |
 | どれか | SDKモードが ERROR | ERROR | 復帰条件は SDK に従う |
 
-## 6. 表情・動きの対応（既存パーツとの対応）
+## 6. 表情・動きの対応
 
-| 状態 | 顔 | 備考 |
-|---|---|---|
-| IDLE.通常 | E1 ＋ M1、瞬き | |
-| IDLE.幸福 | E4 笑い目 ＋ M4 笑い口 | |
-| IDLE.すねてる | E2 半目 ＋ への字口（mouth_frown 流用） | |
-| IDLE.ねむい | E2 半目中心 ＋ M1 | E1→E2→E3 と段階的に下げる |
-| IDLE.ねてる | E3 閉じ ＋ M1 | サーボは動かさない（静止） |
-| IDLE.NETWORK_ERROR | ><目 ＋ への字口（流用） | 専用顔は今後検討 |
-| LISTENING | E3 ＋ M1（時々開眼） | SDKステート表情の決定版どおり |
-| THINKING | 上目 ＋ フラット口（キョロキョロ） | 同上 |
-| SPEAKING | E1 ＋ 口パク M2↔M3 | 同上 |
-| ERROR | ><目 ＋ への字口 | 同上 |
+状態ごとの顔は [face-v4.md](face-v4.md) を正とする。旧レイヤー名（E1、M1、`eyes_squeeze` など）での対応は使わない。
 
 反応オーバーレイ（状態は変えず、一時的に重ねる振る舞い）:
 - 一人遊び: たいくつ ≥ 70 の間、通常/幸福の顔のまま時々キョロキョロする（顔側）。
   手パタパタもするが、そちらはサーボ側の振る舞いで顔には出さない
 - 手パタパタ（うれしい反応）: なでられて、かつ幸福度が高い（幸福ステート中）とき、手をペンギン式にパタパタする。
   サーボ側の振る舞いとし、顔の画像には含まない
-- なで/タッチ反応: なでられた（HEAD_PET）/ 顔タッチ（FACE_TOUCH）の瞬間、目をエラーと同じ ><（eyes_squeeze）に、
-  口を通常の口（M1）に固定して、短時間差し替える
+- なで/タッチ反応: なでられた（HEAD_PET）/ 顔タッチ（FACE_TOUCH）の瞬間、目をエラーと同じつぶれ目にし、
+  口を通常の口に固定して、短時間差し替える
 - 呼びかけ「おーい」: たいくつが高いまま続いたとき（たいくつ ≥ 80 が1分継続）、「おーい」と声を出して呼ぶ。
   発動は通常（NORMAL）のときだけ。ねむい・ねてる間は発動せず、表示中の吹き出しも消える。
   たいくつ が下がるまで10分間隔で繰り返す。再生は事前作成WAV（下記）なので TTS サーバーの状態に依存しない
@@ -195,7 +184,7 @@ transitions:
 overlays:
   - { name: SELF_PLAY, when: "boredom >= 70 and state in [NORMAL, HAPPY]", behavior: "時々キョロキョロ (顔) / 手パタパタ (サーボ)" }
   - { name: HAND_FLAP, when: "trigger == HEAD_PET and state == HAPPY", behavior: "手をペンギン式にパタパタ (サーボのみ、顔には出さない)" }
-  - { name: PET_EYES, when: "trigger in [HEAD_PET, FACE_TOUCH]", behavior: "目を >< (eyes_squeeze、エラーと同じ)、口を通常の口 (M1) に固定して短時間差し替え" }
+  - { name: PET_EYES, when: "trigger in [HEAD_PET, FACE_TOUCH]", behavior: "目をエラーと同じつぶれ目、口を通常の口に固定して短時間差し替え" }
   - { name: CALL, when: "state == NORMAL and boredom >= 80 sustained 1min", behavior: "「おーい」(事前作成WAV) を再生", repeat_min: 10, until: "boredom < 80 or state != NORMAL" }
 ```
 

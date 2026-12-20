@@ -25,7 +25,6 @@ extern "C" {
 namespace {
 
 constexpr char kTag[] = "muse_face";
-constexpr uint32_t kMouthStepMs = 150;
 constexpr int kSwipeMin = 70;
 constexpr int kTapSlop = 24;
 constexpr uint32_t kPetOverlayMs = 1200;
@@ -33,10 +32,6 @@ constexpr uint32_t kShortTouchMs = 500;
 constexpr uint32_t kPetHoldMs = 500;
 constexpr uint32_t kTapWindowMs = 1500;
 constexpr int kTapPetCount = 3;
-constexpr uint32_t kThinkStepMs = 700;
-constexpr uint32_t kListenBlinkMinMs = 2000;
-constexpr uint32_t kListenBlinkMaxMs = 4000;
-constexpr uint32_t kListenOpenMs = 180;
 constexpr uint32_t kLookMinMs = 2500;
 constexpr uint32_t kLookMaxMs = 5000;
 constexpr uint32_t kLookHoldMs = 450;
@@ -47,7 +42,6 @@ MuseMoodMachine stateMachine;
 DebugUi debugUi;
 
 MuseIdleState applied = MuseIdleState::Normal;
-int appliedEyeBand = -1;
 muse_mode_t appliedMode = MUSE_MODE_IDLE;
 bool inSdkFace = false;
 muse_clip_id_t touchClip = MUSE_CLIP_NONE;
@@ -55,15 +49,6 @@ bool touchClipSet = false;
 
 bool petOverlay = false;
 uint32_t petUntil = 0;
-
-bool mouthOpen = false;
-uint32_t mouthAt = 0;
-
-int thinkIndex = 0;
-uint32_t thinkAt = 0;
-
-bool listenOpen = false;
-uint32_t listenAt = 0;
 
 bool looking = false;
 int lookIndex = 0;
@@ -125,27 +110,6 @@ bool conversationMode(muse_mode_t mode)
     return mode == MUSE_MODE_LISTENING || mode == MUSE_MODE_THINKING || mode == MUSE_MODE_SPEAKING;
 }
 
-// ねむいの目は 70–76 が E1（通常と同じ見た目）。帯が変わったときだけ描き直す。
-int drowsyEyeBand(int sleepiness)
-{
-    if (sleepiness >= 84) {
-        return 2;
-    }
-    if (sleepiness >= 77) {
-        return 1;
-    }
-    return 0;
-}
-
-bool wantsBlink(MuseIdleState state, int sleepiness)
-{
-    if (state == MuseIdleState::Normal) {
-        return true;
-    }
-    // E1 のままねむいに入ると、通常顔のまま瞬きが消えて見える
-    return state == MuseIdleState::Drowsy && drowsyEyeBand(sleepiness) == 0;
-}
-
 void queueTouchClip(muse_clip_id_t id)
 {
     touchClip = id;
@@ -187,29 +151,21 @@ bool linkFatalNow()
     return false;
 }
 
-Expression idleExpression(MuseIdleState state, int sleepiness)
+int portraitFace(MuseIdleState state)
 {
     switch (state) {
         case MuseIdleState::Happy:
-            return {&face_assets::eyes_e4_smile, &face_assets::mouth_m4_smile};
+            return portrait::kHappy;
         case MuseIdleState::Grumpy:
-            return {&face_assets::eyes_e2_half, &face_assets::mouth_frown};
-        case MuseIdleState::Drowsy: {
-            const FaceLayer* eyes = &face_assets::eyes_e1_open;
-            if (sleepiness >= 84) {
-                eyes = &face_assets::eyes_e3_closed;
-            } else if (sleepiness >= 77) {
-                eyes = &face_assets::eyes_e2_half;
-            }
-            return {eyes, &face_assets::mouth_m1_closed};
-        }
+            return portrait::kGrumpy;
+        case MuseIdleState::Drowsy:
+            return portrait::kDrowsy;
         case MuseIdleState::Sleeping:
-            return {&face_assets::eyes_e3_closed, &face_assets::mouth_m1_closed};
+            return portrait::kSleeping;
         case MuseIdleState::NetworkError:
-            return {&face_assets::eyes_squeeze, &face_assets::mouth_frown};
-        case MuseIdleState::Normal:
+            return portrait::kNetwork;
         default:
-            return {&face_assets::eyes_e1_open, &face_assets::mouth_m1_closed};
+            return portrait::kNormal;
     }
 }
 
@@ -239,16 +195,11 @@ void startPetOverlay(uint32_t now)
 void applyIdle(MuseIdleState state, uint32_t now, bool force)
 {
     if (!force && state == applied && !inSdkFace && !petOverlay) {
-        // Drowsy eyes may still need refresh from sleepiness.
-        if (state != MuseIdleState::Drowsy) {
-            return;
-        }
+        return;
     }
     applied = state;
     inSdkFace = false;
     appliedMode = MUSE_MODE_IDLE;
-    mouthOpen = false;
-    listenOpen = false;
     looking = false;
 
     if (petOverlay) {
@@ -256,102 +207,53 @@ void applyIdle(MuseIdleState state, uint32_t now, bool force)
     }
 
     const MuseParams p = stateMachine.params();
-    appliedEyeBand = state == MuseIdleState::Drowsy ? drowsyEyeBand(p.sleepiness) : -1;
-    renderer.setExpression(idleExpression(state, p.sleepiness));
-    animator.setBlinkEnabled(wantsBlink(state, p.sleepiness), now);
+    animator.showPortrait(portraitFace(state), now, force);
     ESP_LOGI(kTag, "idle: %s (h=%d s=%d b=%d)", idleName(state), p.happiness, p.sleepiness, p.boredom);
 }
 
-void showBootOff(uint32_t now)
+void showPortraitMode(muse_mode_t mode, int face, uint32_t now, bool force)
 {
     inSdkFace = true;
-    appliedMode = MUSE_MODE_BOOT;
-    animator.setBlinkEnabled(false, now);
-    renderer.setExpression({&face_assets::eyes_e3_closed, &face_assets::mouth_m1_closed});
+    appliedMode = mode;
+    animator.showPortrait(face, now, force);
+}
+
+void showBoot(uint32_t now)
+{
+    showPortraitMode(MUSE_MODE_BOOT, portrait::kBoot, now, true);
+}
+
+void showOff(uint32_t now)
+{
+    showPortraitMode(MUSE_MODE_OFF, portrait::kOff, now, false);
 }
 
 void showError(uint32_t now)
 {
-    inSdkFace = true;
-    appliedMode = MUSE_MODE_ERROR;
-    animator.setBlinkEnabled(false, now);
-    renderer.setExpression({&face_assets::eyes_squeeze, &face_assets::mouth_frown});
+    showPortraitMode(MUSE_MODE_ERROR, portrait::kError, now, false);
 }
 
-void showListening(uint32_t now, bool entering)
+void showListening(uint32_t now, bool)
 {
-    inSdkFace = true;
-    appliedMode = MUSE_MODE_LISTENING;
-    animator.setBlinkEnabled(false, now);
-    if (entering) {
-        listenOpen = false;
-        listenAt = now + randRange(kListenBlinkMinMs, kListenBlinkMaxMs);
-    }
-    renderer.setExpression(
-        {listenOpen ? &face_assets::eyes_e1_open : &face_assets::eyes_e3_closed, &face_assets::mouth_m1_closed});
+    showPortraitMode(MUSE_MODE_LISTENING, portrait::kListening, now, false);
 }
 
-void showThinking(uint32_t now, bool entering)
+void showThinking(uint32_t now, bool)
 {
-    inSdkFace = true;
-    appliedMode = MUSE_MODE_THINKING;
-    animator.setBlinkEnabled(false, now);
-    if (entering) {
-        thinkIndex = 0;
-        thinkAt = now;
-    }
-    renderer.setExpression({lookEyes(thinkIndex), &face_assets::mouth_flat});
+    showPortraitMode(MUSE_MODE_THINKING, portrait::kThinking, now, false);
 }
 
 void showSpeaking(uint32_t now, bool entering)
 {
-    inSdkFace = true;
-    appliedMode = MUSE_MODE_SPEAKING;
-    animator.setBlinkEnabled(false, now);
     if (entering) {
-        mouthOpen = false;
-        mouthAt = now;
         muse_clip_cancel();
     }
-    renderer.setExpression(
-        {&face_assets::eyes_e1_open, mouthOpen ? &face_assets::mouth_m3_big_open : &face_assets::mouth_m2_small_open});
-}
-
-void updateSdkAnim(muse_mode_t mode, uint32_t now)
-{
-    if (mode == MUSE_MODE_SPEAKING) {
-        if (static_cast<int32_t>(now - mouthAt) >= static_cast<int32_t>(kMouthStepMs)) {
-            mouthAt = now;
-            mouthOpen = !mouthOpen;
-            renderer.setExpression({&face_assets::eyes_e1_open,
-                                    mouthOpen ? &face_assets::mouth_m3_big_open : &face_assets::mouth_m2_small_open});
-        }
-        return;
-    }
-    if (mode == MUSE_MODE_THINKING) {
-        if (static_cast<int32_t>(now - thinkAt) >= static_cast<int32_t>(kThinkStepMs)) {
-            thinkAt = now;
-            thinkIndex = (thinkIndex + 1) % 3;
-            renderer.setExpression({lookEyes(thinkIndex), &face_assets::mouth_flat});
-        }
-        return;
-    }
-    if (mode == MUSE_MODE_LISTENING) {
-        if (!listenOpen && static_cast<int32_t>(now - listenAt) >= 0) {
-            listenOpen = true;
-            listenAt = now + kListenOpenMs;
-            renderer.setExpression({&face_assets::eyes_e1_open, &face_assets::mouth_m1_closed});
-        } else if (listenOpen && static_cast<int32_t>(now - listenAt) >= 0) {
-            listenOpen = false;
-            listenAt = now + randRange(kListenBlinkMinMs, kListenBlinkMaxMs);
-            renderer.setExpression({&face_assets::eyes_e3_closed, &face_assets::mouth_m1_closed});
-        }
-    }
+    showPortraitMode(MUSE_MODE_SPEAKING, portrait::kSpeaking, now, false);
 }
 
 void updateSelfPlay(uint32_t now)
 {
-    if (petOverlay || inSdkFace || !stateMachine.selfPlayActive()) {
+    if (animator.portraitActive() || petOverlay || inSdkFace || !stateMachine.selfPlayActive()) {
         if (looking) {
             looking = false;
             if (!animator.inBlink()) {
@@ -590,12 +492,18 @@ void faceTask(void*)
 
         if (mode == MUSE_MODE_OFF || mode == MUSE_MODE_BOOT) {
             if (!inSdkFace || appliedMode != mode) {
-                showBootOff(now);
+                if (mode == MUSE_MODE_BOOT) {
+                    showBoot(now);
+                } else {
+                    showOff(now);
+                }
             }
+            animator.update(now);
         } else if (mode == MUSE_MODE_ERROR) {
             if (!inSdkFace || appliedMode != MUSE_MODE_ERROR) {
                 showError(now);
             }
+            animator.update(now);
         } else if (isConversation) {
             if (petOverlay) {
                 clearPetOverlay();
@@ -606,9 +514,8 @@ void faceTask(void*)
                 showThinking(now, true);
             } else if (mode == MUSE_MODE_SPEAKING && (!inSdkFace || appliedMode != MUSE_MODE_SPEAKING)) {
                 showSpeaking(now, true);
-            } else {
-                updateSdkAnim(mode, now);
             }
+            animator.update(now);
         } else {
             stateMachine.update(now, false, linkFatalNow());
             playSideEffects(now);
@@ -624,9 +531,8 @@ void faceTask(void*)
                 applyIdle(stateMachine.state(), now, true);
             } else if (!petOverlay) {
                 const MuseIdleState st = stateMachine.state();
-                const int band = st == MuseIdleState::Drowsy ? drowsyEyeBand(stateMachine.params().sleepiness) : -1;
-                if (st != applied || band != appliedEyeBand) {
-                    applyIdle(st, now, true);
+                if (st != applied) {
+                    applyIdle(st, now, false);
                 }
                 animator.update(now);
                 updateSelfPlay(now);

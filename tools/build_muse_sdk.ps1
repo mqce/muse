@@ -97,6 +97,11 @@ if ($LASTEXITCODE -ne 0) {
     throw "convert_faces.py failed"
 }
 
+python (Join-Path $RepoRoot "tools\convert_portrait.py")
+if ($LASTEXITCODE -ne 0) {
+    throw "convert_portrait.py failed"
+}
+
 python (Join-Path $RepoRoot "tools\convert_voice.py")
 if ($LASTEXITCODE -ne 0) {
     throw "convert_voice.py failed"
