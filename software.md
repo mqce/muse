@@ -1,6 +1,6 @@
 # museロボット ソフトウェア
 
-Muse Gadget SDK（ESP-IDF）上で顔表示・タッチ入力・状態遷移・VOICEVOX 読み上げを動かすファームウェア。
+Muse Gadget SDK（ESP-IDF）上で顔表示・タッチ入力・状態遷移・Muse の音声通話を動かすファームウェア。
 
 ハードウェア構成は [hardware.md](hardware.md) を参照。状態遷移の正本は [spec/state-transition-model-v1.md](spec/state-transition-model-v1.md)。
 
@@ -9,7 +9,7 @@ Muse Gadget SDK（ESP-IDF）上で顔表示・タッチ入力・状態遷移・V
 | パス | 役割 |
 | ---- | ---- |
 | `sdk/face/` | 顔タスク、IDF ディスプレイ実装（`display_idf.cpp`）、CMake コンポーネント |
-| `sdk/voicevox/` | Muse 返事の VOICEVOX TTS |
+| `sdk/realtime/` | Muse 音声通話モードの設定（`sdkconfig.defaults`） |
 | `sdk/patches/` | SDK submodule への結合パッチ（`muse-face.patch`） |
 | `src/` | 顔レイヤー合成・アニメ・ムード状態遷移、固定クリップ再生 API、生成アセット |
 | `face/` | 表情 PNG（`tools/convert_faces.py` が `src/generated/` へ変換） |
@@ -44,7 +44,7 @@ Muse Gadget SDK（ESP-IDF）上で顔表示・タッチ入力・状態遷移・V
 1. `sdk/patches/muse-face.patch` を submodule へ適用（未適用時）
 2. `tools/convert_faces.py` で従来のレイヤーを、`tools/convert_portrait.py` で固定背景と12状態の輪郭を `src/generated/` に変換
 3. `tools/convert_voice.py` で `voice/*.wav` → `src/generated/`
-4. `sdk/voicevox/sdkconfig.defaults` を生成済み `sdkconfig` へ反映
+4. `sdk/realtime/sdkconfig.defaults` を生成済み `sdkconfig` へ反映し、削除した VOICEVOX の設定行が残っていれば取り除く
 5. `idf.py`（対象ボード Waveshare 1.75、ビルド dir `build-muse-waveshare-s3-175`）
 
 | 項目 | 値 |
@@ -107,7 +107,8 @@ IDLE サブステート:
 
 会話タッチ（GPIO17、TTP223、タッチ中 High、未接続時はプルダウンで Low）:
 
-- 触っているあいだだけ会話（プッシュ・トゥ・トーク）。BOOT ボタンと同じ経路（`muse_input_touch_talk`）
+- 短く押す（300ms 未満）と Muse のハンズフリー音声通話を開始する。通話中にもう一度押すと通話を終了する。BOOT ボタンと同じ経路（`muse_input_touch_talk`）
+- 長押し（600ms 以上）は音声メモを送る。音声メモへの返事はテキストで届き、キャプションとして表示する（読み上げはしない）
 - BOOT ボタンも従来どおり使える
 - ※トリガー方式は未決（2026-12-01 に再検討へ）。候補は顔の長押し（CST9217、保持 0.5〜0.8 秒）とお腹の物理ボタン。上記は現行実装の仕様
 
@@ -139,10 +140,12 @@ Windows では Python、Pillow、NumPy と Tk を使い、リポジトリ直下�
 
 詳細は [spec/fixed-voice-lines.md](spec/fixed-voice-lines.md)。
 
-## 返事の読み上げ（VOICEVOX）
+## 対話（Muse の音声通話モード）
 
-2026-12-21 に、対話を Muse 通話モードへ切り替えることを決定した。現在の実装の返事は VOICEVOX で、通話モードへは未切り替え。
+2026-12-21 に、対話を Muse の音声通話モードへ切り替えた。VOICEVOX は使わず、実装を削除した。
 
-Muse からの返事はテキストなので、LAN 上の VOICEVOX エンジンで音声にしてスピーカーから出す。URL、話者 ID、タイムアウトは `sdk/voicevox/sdkconfig.defaults` に書く。いまの値は `http://192.168.1.100:50021`、話者 ID 10（雨晴はう・ノーマル）。
+通話は SDK の `CONFIG_MUSE_REALTIME_VOICE=y` で有効にする。設定は `sdk/realtime/sdkconfig.defaults` に書く。マイクの音声を Muse の VM へ送り、VM から届く通話の音声をスピーカーで再生する。通話の声はデバイスからは指定せず、Muse 側の声を使う。
 
-エンジンは ESP32 から届くように起動する（`--host 0.0.0.0` など）。Windows ファイアウォールで TCP 50021 を許可し、別端末から `http://192.168.1.100:50021/version` が開けばよい。届かないときはキャプション表示に戻る。通信は家庭内 LAN の平文 HTTP。
+会話入力を短く押す（300ms 未満）とハンズフリー通話を始める。通話中にもう一度押すと終了する。通話は、Muse が終了したとき、何も話されず再生もされない状態が既定の 45 秒続いたとき、通話が既定の 900 秒に達したときにも終わる。
+
+長押し（600ms 以上）は音声メモを送る。音声メモへの返事はテキストで届くため、読み上げずキャプションとして表示する。

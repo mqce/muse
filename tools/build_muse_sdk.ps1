@@ -25,11 +25,9 @@ $Esp32Dir = Join-Path $SdkRoot "esp32"
 $ExportBat = Join-Path $IdfPath "export.bat"
 $BuildDir = "build-muse-waveshare-s3-175"
 $BuildAbs = Join-Path $Esp32Dir $BuildDir
-$VoicevoxDefaults = Join-Path $RepoRoot "sdk\voicevox\sdkconfig.defaults"
 $RealtimeDefaults = Join-Path $RepoRoot "sdk\realtime\sdkconfig.defaults"
-$VoicevoxDefaultsPosix = $VoicevoxDefaults -replace '\\', '/'
 $RealtimeDefaultsPosix = $RealtimeDefaults -replace '\\', '/'
-$Defaults = "sdkconfig.defaults;devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-s3-175;$VoicevoxDefaultsPosix;$RealtimeDefaultsPosix"
+$Defaults = "sdkconfig.defaults;devices/sdkconfig.muse;devices/sdkconfig.muse-waveshare-s3-175;$RealtimeDefaultsPosix"
 $Patch = Join-Path $RepoRoot "sdk\patches\muse-face.patch"
 $FaceDir = ($RepoRoot + "\sdk") -replace '\\', '/'
 
@@ -109,18 +107,19 @@ if ($LASTEXITCODE -ne 0) {
 
 $Sdkconfig = Join-Path $Esp32Dir "$BuildDir\sdkconfig"
 if (Test-Path $Sdkconfig) {
-    if (-not (Test-Path $VoicevoxDefaults)) {
-        throw "VOICEVOX settings missing at $VoicevoxDefaults"
-    }
     if (-not (Test-Path $RealtimeDefaults)) {
         throw "Realtime voice settings missing at $RealtimeDefaults"
     }
     $settings = @()
-    $settings += Get-Content -LiteralPath $VoicevoxDefaults | Where-Object { $_ -match '^\s*CONFIG_MUSE_VOICEVOX_' }
     $settings += Get-Content -LiteralPath $RealtimeDefaults | Where-Object { $_ -match '^\s*(?:# )?CONFIG_MUSE_REALTIME_' }
     if ($settings.Count -eq 0) {
-        throw "No CONFIG_MUSE_VOICEVOX_* / CONFIG_MUSE_REALTIME_* lines in defaults"
+        throw "No CONFIG_MUSE_REALTIME_* lines in defaults"
     }
+    # Drop settings left by the removed VOICEVOX component.
+    $text = [System.IO.File]::ReadAllText($Sdkconfig)
+    $text = [regex]::Replace($text, "(?m)^(?:# )?CONFIG_MUSE_VOICEVOX_[A-Z0-9_]*(?:\s.*|=.*)\r?\n?", "")
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    [System.IO.File]::WriteAllText($Sdkconfig, $text.Replace("`r`n", "`n"), $utf8)
     $text = [System.IO.File]::ReadAllText($Sdkconfig)
     foreach ($line in $settings) {
         $trimmed = $line.Trim()
@@ -138,7 +137,6 @@ if (Test-Path $Sdkconfig) {
     }
     $utf8 = New-Object System.Text.UTF8Encoding $false
     [System.IO.File]::WriteAllText($Sdkconfig, $text.Replace("`r`n", "`n"), $utf8)
-    Write-Host "Applied VOICEVOX settings from $VoicevoxDefaults"
     Write-Host "Applied realtime voice settings from $RealtimeDefaults"
 }
 

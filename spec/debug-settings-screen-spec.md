@@ -78,7 +78,7 @@
 承認版からの実装差分。
 
 - 画面上の文言はすべて英語（`HAPPINESS` / `SLEEPINESS` / `BOREDOM` / `AUTO ON|OFF` など）
-- 接続表示は Wi-Fi と Muse Link のみ（VOICEVOX / Network と到達確認は入れない）
+- 接続表示は Wi-Fi と Muse Link のみ（VOICEVOX / Network と到達確認は入れない）。VOICEVOX は 2026-12-21 に削除した
 - 「起きて N分」は出さない
 - スライダー上で始まったタッチは、その一連をスライダー操作専用とし、開閉・ページ切替のスワイプ判定をしない
 - 画面タップ以外の入力（頭なで / お腹 PTT）は止めない
