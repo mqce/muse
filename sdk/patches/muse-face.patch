@@ -1,5 +1,5 @@
 diff --git a/esp32/components/muse/boards/board_waveshare_s3_175c.c b/esp32/components/muse/boards/board_waveshare_s3_175c.c
-index 50e3382c2b205319ac5bddf79d87609c70e024a1..ede2659b5f027081e9fd7e751315f420fc860d70 100644
+index 50e3382..f042df5 100644
 --- a/esp32/components/muse/boards/board_waveshare_s3_175c.c
 +++ b/esp32/components/muse/boards/board_waveshare_s3_175c.c
 @@ -31,6 +31,7 @@
@@ -33,6 +33,15 @@ index 50e3382c2b205319ac5bddf79d87609c70e024a1..ede2659b5f027081e9fd7e751315f420
  static bool display_lock(int timeout_ms)
  {
      return esp_lv_adapter_lock(timeout_ms) == ESP_OK;
+@@ -213,7 +230,7 @@ static void display_pause(bool pause)
+         vTaskDelay(pdMS_TO_TICKS(10));
+         gpio_set_level(BSP_LCD_TOUCH_RST, 1);
+         vTaskDelay(pdMS_TO_TICKS(50));   /* as the driver waits after its reset */
+-        esp_lv_adapter_resume();
++        /* Keep LVGL paused. The parent face owns the panel. */
+     }
+ }
+ 
 @@ -296,6 +313,7 @@ static const muse_board_t s_board = {
      .set_brightness = set_brightness,
      .panel_sleep = panel_sleep,
@@ -42,22 +51,24 @@ index 50e3382c2b205319ac5bddf79d87609c70e024a1..ede2659b5f027081e9fd7e751315f420
      .audio_init = audio_init,
      .mic_slot = -1,
 diff --git a/esp32/components/muse/muse_app.c b/esp32/components/muse/muse_app.c
-index 5fa6cd950e8f68dbce2815dad8d7acc0bf55f89e..ec6662e3c5a9e6b4194009e124bdcb0532750b28 100644
+index 5fa6cd9..0a3e821 100644
 --- a/esp32/components/muse/muse_app.c
 +++ b/esp32/components/muse/muse_app.c
-@@ -126,6 +126,10 @@ void muse_app_run(const muse_board_t *board)
-         muse_state_set_caption("%s", "");   /* the button icons say how to talk */
-     }
+@@ -104,6 +104,12 @@ void muse_app_run(const muse_board_t *board)
+     ESP_ERROR_CHECK(muse_ui_start());
+     ESP_LOGI(TAG, "UI built: free internal %u", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
  
-+    /* Parent repo's face component (sdk/face). Linked only when that component is in the build. */
++    /* Stop the SDK avatar immediately; the parent face owns the panel. */
++    extern esp_err_t esp_lv_adapter_pause(int timeout_ms);
 +    extern void muse_face_start(void);
++    esp_lv_adapter_pause(-1);
 +    muse_face_start();
 +
-     muse_hatch_start();
-     /* Home Link owns the radios; these just hand it the saved settings. */
-     muse_wifi_apply();
+     QueueHandle_t q = xQueueCreate(16, sizeof(muse_input_event_t));
+     ESP_ERROR_CHECK(muse_input_start(q));
+ 
 diff --git a/esp32/components/muse/muse_voice.c b/esp32/components/muse/muse_voice.c
-index ef7807ab0eb05b564a41660a1c521fdb129eb06b..961477fc323d88a80817acb0f53fb6e149d4eb61 100644
+index ef7807a..961477f 100644
 --- a/esp32/components/muse/muse_voice.c
 +++ b/esp32/components/muse/muse_voice.c
 @@ -383,6 +383,68 @@ static bool got_event(muse_ptt_t type)
@@ -140,7 +151,7 @@ index ef7807ab0eb05b564a41660a1c521fdb129eb06b..961477fc323d88a80817acb0f53fb6e1
                  s_mp3test = false;
                  muse_wakeword_set_playback(true);
 diff --git a/esp32/main/CMakeLists.txt b/esp32/main/CMakeLists.txt
-index 3d957f26d6db4beb43e6e9f9ea2cbcb0fac8b7f4..b5341338820ef513c4cb2a57c462b297ac6324d0 100644
+index 3d957f2..b534133 100644
 --- a/esp32/main/CMakeLists.txt
 +++ b/esp32/main/CMakeLists.txt
 @@ -80,6 +80,8 @@ set(GADGET_REQUIRES

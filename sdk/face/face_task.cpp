@@ -18,7 +18,7 @@ extern "C" {
 #include "display.h"
 #include "face_anim.h"
 #include "face_renderer.h"
-#include "generated/face_assets.h"
+#include "imu_tap.h"
 #include "muse_mood.h"
 #include "voice_clips.h"
 
@@ -30,13 +30,12 @@ constexpr int kTapSlop = 24;
 constexpr uint32_t kPetOverlayMs = 1200;
 constexpr uint32_t kShortTouchMs = 500;
 constexpr uint32_t kPetHoldMs = 500;
-constexpr uint32_t kTapWindowMs = 1500;
-constexpr int kTapPetCount = 3;
-constexpr uint32_t kLookMinMs = 2500;
-constexpr uint32_t kLookMaxMs = 5000;
-constexpr uint32_t kLookHoldMs = 450;
+constexpr uint32_t kScreenGuardMs = 250;
+constexpr uint32_t kTalkPulseMs = 50;
+constexpr uint32_t kTalkCooldownMs = 400;
+constexpr uint32_t kPetGuardMs = 300;
 
-FaceRenderer renderer(face_assets::bg);
+FaceRenderer renderer;
 FaceAnimator animator(renderer);
 MuseMoodMachine stateMachine;
 DebugUi debugUi;
@@ -50,12 +49,9 @@ bool touchClipSet = false;
 bool petOverlay = false;
 uint32_t petUntil = 0;
 
-bool looking = false;
-int lookIndex = 0;
-uint32_t lookAt = 0;
-
 bool screenDown = false;
 uint32_t screenDownAt = 0;
+uint32_t screenReleasedAt = 0;
 int16_t screenStartX = 0;
 int16_t screenStartY = 0;
 int16_t screenLastX = 0;
@@ -65,25 +61,17 @@ bool headTouchReady = false;
 bool headDown = false;
 uint32_t headDownAt = 0;
 bool headPetFired = false;
-uint32_t headTapTimes[3] = {};
-int headTapCount = 0;
+uint32_t petFiredAt = 0;
 
-bool talkTouchReady = false;
-bool talkDown = false;
+bool talkPulseDown = false;
+uint32_t talkReleaseAt = 0;
+uint32_t lastTalkAt = 0;
 
 muse_mode_t prevMode = MUSE_MODE_BOOT;
 
 uint32_t nowMs()
 {
     return static_cast<uint32_t>(esp_timer_get_time() / 1000);
-}
-
-uint32_t randRange(uint32_t lo, uint32_t hiInclusive)
-{
-    if (hiInclusive <= lo) {
-        return lo;
-    }
-    return lo + (esp_random() % (hiInclusive - lo + 1));
 }
 
 const char* idleName(MuseIdleState state)
@@ -168,16 +156,6 @@ int portraitFace(MuseIdleState state)
     }
 }
 
-const FaceLayer* lookEyes(int index)
-{
-    static const FaceLayer* kLooks[] = {
-        &face_assets::eyes_look_up,
-        &face_assets::eyes_look_up_l,
-        &face_assets::eyes_look_up_r,
-    };
-    return kLooks[index % 3];
-}
-
 void clearPetOverlay()
 {
     petOverlay = false;
@@ -187,8 +165,11 @@ void startPetOverlay(uint32_t now)
 {
     petOverlay = true;
     petUntil = now + kPetOverlayMs;
-    renderer.setExpression({&face_assets::eyes_squeeze, &face_assets::mouth_m1_closed});
-    animator.setBlinkEnabled(false, now);
+    portrait::Pose eyes{};
+    eyes.weight[portrait::kError] = 1.0f;
+    portrait::Pose mouth{};
+    mouth.weight[portrait::kNormal] = 1.0f;
+    renderer.drawPortrait(eyes, true, true, &mouth);
 }
 
 void applyIdle(MuseIdleState state, uint32_t now, bool force)
@@ -199,7 +180,6 @@ void applyIdle(MuseIdleState state, uint32_t now, bool force)
     applied = state;
     inSdkFace = false;
     appliedMode = MUSE_MODE_IDLE;
-    looking = false;
 
     if (petOverlay) {
         return;
@@ -250,43 +230,10 @@ void showSpeaking(uint32_t now, bool entering)
     showPortraitMode(MUSE_MODE_SPEAKING, portrait::kSpeaking, now, false);
 }
 
-void updateSelfPlay(uint32_t now)
-{
-    if (animator.portraitActive() || petOverlay || inSdkFace || !stateMachine.selfPlayActive()) {
-        if (looking) {
-            looking = false;
-            if (!animator.inBlink()) {
-                renderer.overrideEyes(nullptr);
-            }
-        }
-        return;
-    }
-    if (animator.inBlink()) {
-        return;
-    }
-    if (!looking) {
-        if (lookAt == 0) {
-            lookAt = now + randRange(kLookMinMs, kLookMaxMs);
-        }
-        if (static_cast<int32_t>(now - lookAt) < 0) {
-            return;
-        }
-        looking = true;
-        lookIndex = static_cast<int>(esp_random() % 3);
-        lookAt = now + kLookHoldMs;
-        renderer.overrideEyes(lookEyes(lookIndex));
-        ESP_LOGI(kTag, "self-play look / hand flap (servo stub)");
-        return;
-    }
-    if (static_cast<int32_t>(now - lookAt) >= 0) {
-        looking = false;
-        lookAt = now + randRange(kLookMinMs, kLookMaxMs);
-        renderer.overrideEyes(nullptr);
-    }
-}
-
 void fireHeadPet(uint32_t now)
 {
+    petFiredAt = now;
+    imu_tap_cancel();
     stateMachine.onHeadPet(now);
     queuePetVoice();
     if (!debugUi.visible() && !conversationMode(muse_state_mode(nullptr))) {
@@ -330,6 +277,7 @@ void handleScreenTouch(uint32_t now)
         screenDownAt = now;
         screenStartX = screenLastX = x;
         screenStartY = screenLastY = y;
+        imu_tap_cancel();
         return;
     }
 
@@ -341,6 +289,8 @@ void handleScreenTouch(uint32_t now)
 
     if (!down && screenDown) {
         screenDown = false;
+        screenReleasedAt = now;
+        imu_tap_cancel();
         const int dx = screenLastX - screenStartX;
         const int dy = screenLastY - screenStartY;
         if (dy >= kSwipeMin && dy >= (dx < 0 ? -dx : dx) + 16) {
@@ -374,42 +324,89 @@ void handleHeadTouch(uint32_t now)
         headDown = true;
         headDownAt = now;
         headPetFired = false;
-        if (headTapCount > 0 &&
-            static_cast<int32_t>(now - headTapTimes[headTapCount - 1]) > static_cast<int32_t>(kTapWindowMs)) {
-            headTapCount = 0;
-        }
-        if (headTapCount < kTapPetCount) {
-            headTapTimes[headTapCount++] = now;
-        }
-        if (headTapCount >= kTapPetCount) {
-            headTapCount = 0;
-            headPetFired = true;
-            fireHeadPet(now);
-        }
         return;
     }
 
     if (down && headDown && !headPetFired &&
         static_cast<int32_t>(now - headDownAt) >= static_cast<int32_t>(kPetHoldMs)) {
         headPetFired = true;
-        headTapCount = 0;
         fireHeadPet(now);
     } else if (!down && headDown) {
         headDown = false;
     }
 }
 
-void handleTalkTouch()
+void pulseTalk(uint32_t now)
 {
-    if (!talkTouchReady) {
+    talkPulseDown = true;
+    talkReleaseAt = now + kTalkPulseMs;
+    lastTalkAt = now;
+    muse_input_touch_talk(true);
+}
+
+void finishTalkPulse(uint32_t now)
+{
+    if (!talkPulseDown || static_cast<int32_t>(now - talkReleaseAt) < 0) {
         return;
     }
-    const bool down = gpio_get_level(GPIO_NUM_17) == 1;
-    if (down == talkDown) {
+    talkPulseDown = false;
+    muse_input_touch_talk(false);
+}
+
+bool screenBlocksTalk(uint32_t now)
+{
+    if (screenDown) {
+        return true;
+    }
+    return screenReleasedAt != 0 &&
+           static_cast<int32_t>(now - screenReleasedAt) < static_cast<int32_t>(kScreenGuardMs);
+}
+
+bool headHoldBlocksTalk(uint32_t now)
+{
+    if (headDown && static_cast<int32_t>(now - headDownAt) >= static_cast<int32_t>(kPetHoldMs)) {
+        return true;
+    }
+    return petFiredAt != 0 &&
+           static_cast<int32_t>(now - petFiredAt) < static_cast<int32_t>(kPetGuardMs);
+}
+
+void handleImuTalk(uint32_t now)
+{
+    if (!imu_tap_take_double()) {
         return;
     }
-    talkDown = down;
-    muse_input_touch_talk(down);
+    if (debugUi.visible()) {
+        ESP_LOGI(kTag, "double tap ignored: debug ui");
+        return;
+    }
+    if (screenBlocksTalk(now)) {
+        ESP_LOGI(kTag, "double tap ignored: screen touch");
+        return;
+    }
+    if (headHoldBlocksTalk(now)) {
+        ESP_LOGI(kTag, "double tap ignored: head hold");
+        return;
+    }
+    if (talkPulseDown ||
+        (lastTalkAt != 0 && static_cast<int32_t>(now - lastTalkAt) < static_cast<int32_t>(kTalkCooldownMs))) {
+        ESP_LOGI(kTag, "double tap ignored: cooldown");
+        return;
+    }
+
+    const muse_mode_t mode = muse_state_mode(nullptr);
+    if (mode == MUSE_MODE_OFF || mode == MUSE_MODE_BOOT || mode == MUSE_MODE_ERROR) {
+        ESP_LOGI(kTag, "double tap ignored: mode");
+        return;
+    }
+    if (!conversationMode(mode)) {
+        stateMachine.onConversationStart(now);
+        if (stateMachine.consumeWokeUp()) {
+            muse_clip_play(MUSE_CLIP_WAKE_UP);
+        }
+    }
+    ESP_LOGI(kTag, "double tap: talk toggle");
+    pulseTalk(now);
 }
 
 void playSideEffects(uint32_t now)
@@ -441,10 +438,24 @@ void faceTask(void*)
 
     uint32_t now = nowMs();
     stateMachine.begin(now);
-    applyIdle(stateMachine.state(), now, true);
     prevMode = muse_state_mode(nullptr);
+    if (prevMode == MUSE_MODE_BOOT) {
+        showBoot(now);
+    } else if (prevMode == MUSE_MODE_OFF) {
+        showOff(now);
+    } else if (prevMode == MUSE_MODE_ERROR) {
+        showError(now);
+    } else if (prevMode == MUSE_MODE_LISTENING) {
+        showListening(now, true);
+    } else if (prevMode == MUSE_MODE_THINKING) {
+        showThinking(now, true);
+    } else if (prevMode == MUSE_MODE_SPEAKING) {
+        showSpeaking(now, true);
+    } else {
+        applyIdle(stateMachine.state(), now, true);
+    }
     headTouchReady = initActiveHighTouch(GPIO_NUM_16, "head touch");
-    talkTouchReady = initActiveHighTouch(GPIO_NUM_17, "talk touch");
+    imu_tap_begin();
 
     for (;;) {
         now = nowMs();
@@ -453,7 +464,8 @@ void faceTask(void*)
             applyIdle(stateMachine.state(), now, true);
         }
         handleHeadTouch(now);
-        handleTalkTouch();
+        handleImuTalk(now);
+        finishTalkPulse(now);
 
         if (petOverlay && static_cast<int32_t>(now - petUntil) >= 0) {
             clearPetOverlay();
@@ -538,7 +550,6 @@ void faceTask(void*)
                     applyIdle(st, now, false);
                 }
                 animator.update(now);
-                updateSelfPlay(now);
             }
         }
 

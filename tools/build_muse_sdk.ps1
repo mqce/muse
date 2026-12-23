@@ -90,11 +90,6 @@ if ($patchAlready) {
 $ErrorActionPreference = $prevEap
 Pop-Location
 
-python (Join-Path $RepoRoot "tools\convert_faces.py")
-if ($LASTEXITCODE -ne 0) {
-    throw "convert_faces.py failed"
-}
-
 python (Join-Path $RepoRoot "tools\convert_portrait.py")
 if ($LASTEXITCODE -ne 0) {
     throw "convert_portrait.py failed"

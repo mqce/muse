@@ -4,16 +4,18 @@ parameters:
   boredom:    { min: 0, max: 100, initial: 20 }
 
 triggers:
-  HEAD_PET:   { source: head_touch_sensor, pattern: sustained_or_repeated }
+  HEAD_PET:   { source: head_touch_sensor, pattern: sustained }
   FACE_TOUCH: { source: screen_touch, pattern: short }
+  TALK_DOUBLE_TAP: { source: qmi8658, pattern: double_tap }
   CONVERSATION: { source: sdk_mode, pattern: speaking_finished }
   TICK_1MIN:  { source: timer, interval_sec: 60 }
-  IDLE_10MIN: { source: no_interaction, after_sec: 600, repeat: true, reset_by: [HEAD_PET, FACE_TOUCH, CONVERSATION] }
+  IDLE_10MIN: { source: no_interaction, after_sec: 600, repeat: true, reset_by: [HEAD_PET, FACE_TOUCH, TALK_DOUBLE_TAP, CONVERSATION] }
 
 effects:
   - { on: HEAD_PET,   do: "happiness += 1; boredom -= 20" }
   - { on: FACE_TOUCH, do: "boredom -= 10" }
   - { on: FACE_TOUCH, when: "state == DROWSY", do: "sleepiness -= 10" }
+  - { on: TALK_DOUBLE_TAP, when: "state == SLEEPING", do: "wake and start conversation" }
   - { on: CONVERSATION, do: "sleepiness -= 40; boredom -= 50" }
   - { on: IDLE_10MIN, do: "happiness -= 3" }
   - { on: TICK_1MIN,  when: "state in [NORMAL, HAPPY, GRUMPY, DROWSY]", do: "sleepiness += 6; boredom += 12" }

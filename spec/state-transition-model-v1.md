@@ -31,7 +31,7 @@ ROOT
 会話モード（LISTENING等）に入るときは、直前の IDLE サブステートを覚えておく。
 ただし会話はパラメータを大きく変える（後述: ねむけ -40、たいくつ -50）ため、
 会話が終わったら元のサブステートへは戻らず、その時点のパラメータから再判定する。
-結果として、ねてる最中に話しかけられると多くの場合は起きる。
+ねているときにダブルタップで会話を始めた場合は、その時点で起こす。会話終了時のパラメータ更新はそのまま行う。
 
 NETWORK_ERROR の置き場所について:
 - IDLE のサブステートとし、入るのは起きているサブステート（通常/幸福/すねてる/ねむい）から。
@@ -63,7 +63,7 @@ stateDiagram-v2
         DROWSY --> NETWORK_ERROR : 接続喪失
         NETWORK_ERROR --> NORMAL : 回復 (パラメータで再判定)
     }
-    IDLE --> LISTENING : 話しかけられた
+    IDLE --> LISTENING : ダブルタップで会話開始
     LISTENING --> THINKING : 送信
     THINKING --> SPEAKING : 返事が来た
     SPEAKING --> IDLE : 再生終了 (パラメータで再判定)
@@ -81,8 +81,9 @@ stateDiagram-v2
 
 | 名前 | 発生源 |
 |---|---|
-| HEAD_PET | GPIO16 の頭タッチセンサー（TTP223、タッチ中 High。500ms 持続、または 1.5 秒以内に 3 回） |
+| HEAD_PET | GPIO16 の頭タッチセンサー（TTP223、タッチ中 High。500ms 持続） |
 | FACE_TOUCH | 画面の短いタップ（500ms 未満）。画面の長押し・こすり、頭センサーの短押しは対象外 |
+| TALK_DOUBLE_TAP | IMU（QMI8658）のダブルタップ。会話の開始／終了。画面タッチ中と直後、頭の 500ms ホールド／なでの直後は対象外 |
 | CONVERSATION | 会話が1ターン終わった（SPEAKING 終了） |
 | TICK_1MIN | 1分タイマー |
 | IDLE_10MIN | 最後の関わり（なでる/顔タッチ/会話）から10分経過（繰り返し発火）。パラメータ変更やボタン操作だけではリセットされない |
@@ -98,6 +99,7 @@ stateDiagram-v2
 | HEAD_PET | いつでも | 幸福度 +1（上限10）、たいくつ -20 |
 | FACE_TOUCH | いつでも | たいくつ -10 |
 | FACE_TOUCH | ねむいの時 | ねむけ -10 |
+| TALK_DOUBLE_TAP | ねてる | 会話を開始し、その時点で起こす（ねむけ -40。それでも 90 以上なら 89 まで下げる） |
 | CONVERSATION | — | ねむけ -40、たいくつ -50（どちらも下限0）。会話すると目が覚めて退屈も解消する |
 | IDLE_10MIN | 関わりがない間 | 幸福度 -3（下限0）。放置で幸福度が減る経路 |
 | TICK_1MIN | IDLE配下で起きている間 | ねむけ +6、たいくつ +12 |
@@ -122,7 +124,7 @@ stateDiagram-v2
 
 ## 6. 表情・動きの対応
 
-状態ごとの顔は [face-v4.md](face-v4.md) を正とする。旧レイヤー名（E1、M1、`eyes_squeeze` など）での対応は使わない。
+状態ごとの顔は [face-v4.md](face-v4.md) を正とする。旧レイヤー名（E1、M1、`eyes_squeeze` など）での対応は使わない。旧レイヤー画像は削除済み。
 
 反応オーバーレイ（状態は変えず、一時的に重ねる振る舞い）:
 - 一人遊び: たいくつ ≥ 70 の間、通常/幸福のときに手をパタパタする。
@@ -155,16 +157,18 @@ parameters:
   boredom:    { min: 0, max: 100, initial: 20 }
 
 triggers:
-  HEAD_PET:   { source: gpio16_ttp223, pattern: sustained_or_repeated }
+  HEAD_PET:   { source: gpio16_ttp223, pattern: sustained }
   FACE_TOUCH: { source: screen_touch, pattern: short }
+  TALK_DOUBLE_TAP: { source: qmi8658, pattern: double_tap }
   CONVERSATION: { source: sdk_mode, pattern: speaking_finished }
   TICK_1MIN:  { source: timer, interval_sec: 60 }
-  IDLE_10MIN: { source: no_interaction, after_sec: 600, repeat: true, reset_by: [HEAD_PET, FACE_TOUCH, CONVERSATION] }
+  IDLE_10MIN: { source: no_interaction, after_sec: 600, repeat: true, reset_by: [HEAD_PET, FACE_TOUCH, TALK_DOUBLE_TAP, CONVERSATION] }
 
 effects:
   - { on: HEAD_PET,   do: "happiness += 1; boredom -= 20" }
   - { on: FACE_TOUCH, do: "boredom -= 10" }
   - { on: FACE_TOUCH, when: "state == DROWSY", do: "sleepiness -= 10" }
+  - { on: TALK_DOUBLE_TAP, when: "state == SLEEPING", do: "wake and start conversation" }
   - { on: CONVERSATION, do: "sleepiness -= 40; boredom -= 50" }
   - { on: IDLE_10MIN, do: "happiness -= 3" }
   - { on: TICK_1MIN,  when: "state in [NORMAL, HAPPY, GRUMPY, DROWSY]", do: "sleepiness += 6; boredom += 12" }
@@ -192,7 +196,7 @@ overlays:
 
 ## 8. 今後の検討点（サンプルでは未決定）
 
-- ねてる最中に話しかけられた場合の細部（会話終了時の ねむけ -40 で多くの場合は起きる、という方針までは決定）
+- ねてる最中の会話開始は、ダブルタップした時点で起こす（2026-12-23 決定）
 - パラメータの保存（電源を切っても 幸福度・ねむけ・たいくつ を覚えているか。RTCメモリ／NVS）
 - なつき度のような長期パラメータ（成長要素）は見送りで確定
 - 状態の中での小行動のバリエーション（重み付きランダムで選ぶ等）— 振る舞いは今後順次追加していく

@@ -26,6 +26,7 @@ public:
 
     void onHeadPet(uint32_t nowMs);
     void onFaceTouch(uint32_t nowMs);
+    void onConversationStart(uint32_t nowMs);
     // SPEAKING 終了後に呼ぶ
     void onConversationEnd(uint32_t nowMs);
 

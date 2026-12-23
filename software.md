@@ -8,18 +8,18 @@ Muse Gadget SDK（ESP-IDF）上で顔表示・タッチ入力・状態遷移・M
 
 | パス | 役割 |
 | ---- | ---- |
-| `sdk/face/` | 顔タスク、IDF ディスプレイ実装（`display_idf.cpp`）、CMake コンポーネント |
+| `sdk/face/` | 顔タスク、IDF ディスプレイ実装（`display_idf.cpp`）、IMU ダブルタップ（`imu_tap.cpp`）、CMake コンポーネント |
 | `sdk/realtime/` | Muse 音声通話モードの設定（`sdkconfig.defaults`） |
 | `sdk/patches/` | SDK submodule への結合パッチ（`muse-face.patch`） |
-| `src/` | 顔レイヤー合成・アニメ・ムード状態遷移、固定クリップ再生 API、生成アセット |
-| `face/` | 表情 PNG（`tools/convert_faces.py` が `src/generated/` へ変換） |
+| `src/` | 顔描画・アニメ・ムード状態遷移、固定クリップ再生 API、生成アセット |
+| `face/` | v4 の固定背景 `anim/plate.png`（`tools/convert_portrait.py` が `src/generated/` へ変換） |
 | `voice/` | 固定セリフ WAV（`tools/convert_voice.py` が 16 kHz PCM へ変換） |
 | `spec/` | 状態遷移モデル・状態アクション・固定セリフ一覧 |
 | `third_party/muse-gadget-sdk/` | [muse-gadget-sdk](https://github.com/facebookincubator/muse-gadget-sdk) submodule |
 | `tools/build.ps1` | Mode 付きエントリポイント |
 | `tools/build_muse_sdk.ps1` | パッチ適用・アセット変換・`idf.py` 呼び出し |
 
-画面タッチはボード API（`muse_board_t::touch_read`）経由。頭なでは GPIO16、会話 PTT は GPIO17 のタッチセンサー（PTT のトリガー方式は再検討中で未決。現行実装はこのタッチ方式。[DECISIONS.md](DECISIONS.md) 参照）。表示は `display.h` の API を `sdk/face/display_idf.cpp` が実装する。
+画面タッチはボード API（`muse_board_t::touch_read`）経由。頭なでは GPIO16。会話の開始／終了は顔ボードの QMI8658 で拾うダブルタップ（[DECISIONS.md](DECISIONS.md) 参照）。表示は `display.h` の API を `sdk/face/display_idf.cpp` が実装する。
 
 ## ビルド
 
@@ -42,7 +42,7 @@ Muse Gadget SDK（ESP-IDF）上で顔表示・タッチ入力・状態遷移・M
 ビルド時に次を行う。
 
 1. `sdk/patches/muse-face.patch` を submodule へ適用（未適用時）
-2. `tools/convert_faces.py` で従来のレイヤーを、`tools/convert_portrait.py` で固定背景と12状態の輪郭を `src/generated/` に変換
+2. `tools/convert_portrait.py` で固定背景と12状態の輪郭を `src/generated/` に変換
 3. `tools/convert_voice.py` で `voice/*.wav` → `src/generated/`
 4. `sdk/realtime/sdkconfig.defaults` を生成済み `sdkconfig` へ反映し、削除した VOICEVOX の設定行が残っていれば取り除く
 5. `idf.py`（対象ボード Waveshare 1.75、ビルド dir `build-muse-waveshare-s3-175`）
@@ -103,14 +103,17 @@ IDLE サブステート:
 
 頭タッチ（GPIO16、TTP223、タッチ中 High、未接続時はプルダウンで Low）:
 
-- 500ms ホールド、または 1.5 秒以内に 3 回タッチ → なで（幸福度 +1、たいくつ −20）
+- 500ms ホールド → なで（幸福度 +1、たいくつ −20）
 
-会話タッチ（GPIO17、TTP223、タッチ中 High、未接続時はプルダウンで Low）:
+会話（IMU ダブルタップ）:
 
-- 短く押す（300ms 未満）と Muse のハンズフリー音声通話を開始する。通話中にもう一度押すと通話を終了する。BOOT ボタンと同じ経路（`muse_input_touch_talk`）
-- 長押し（600ms 以上）は音声メモを送る。音声メモへの返事はテキストで届き、キャプションとして表示する（読み上げはしない）
-- BOOT ボタンも従来どおり使える
-- ※トリガー方式は未決（2026-12-01 に再検討へ）。候補は顔の長押し（CST9217、保持 0.5〜0.8 秒）とお腹の物理ボタン。上記は現行実装の仕様
+- 顔ボードの QMI8658 で短い衝撃を 2 回拾うと、Muse のハンズフリー音声通話を開始する。通話中にもう一度ダブルタップすると通話を終了する。経路は `muse_input_touch_talk`
+- 頭のダブルタップでは GPIO16 が同時に反応しても会話を優先する
+- 画面タッチ中と離してから短いあいだ、および頭タッチの 500ms ホールド／なでの直後は、ダブルタップで会話を始めない
+- ねているときもダブルタップで会話を始め、その時点で起こす
+- 胴体へのダブルタップは必須ではない。IMU が拾えれば同じ操作になる
+- デバッグ設定画面中はダブルタップで会話を始めない
+- BOOT ボタンの通話操作は残す
 
 なで／顔タッチの瞬間、目をエラーと同じつぶれ目、口を通常の口にして約 1.2 秒重ねる。
 
@@ -120,7 +123,7 @@ IDLE サブステート:
 
 12状態の顔は [固定背景](face/anim/plate.png) に左右の目と口を描く。背景は肌・頬・輪郭だけを含む 466×466 の PNG。第4案の原画から各部品の上端と下端を横方向に各65点ずつ抽出し、実機にはその座標と背景の RGB565 を入れる。エラーのつぶった目だけは線で描く。原画の解析は PC 側だけで行う。
 
-状態のあいだでは、部品の幅と上下の輪郭を経過時間に沿って補間する。まばたきでは目だけを閉じた曲線に寄せ、元の表情へ戻す。各状態の顔の動きは [spec/face-v4.md](spec/face-v4.md) に合わせる。聞いているは通常と同じ顔とまばたきにする。考え中と起動中は寝てると同じ顔にし、8〜15 秒に1回、口を少し開いて戻す。電源オフも寝てると同じ顔にし、まばたきのあと閉じたまま止まる。接続エラーはエラーと同じ顔にし、5〜8 秒おきに一度だけ目を開けてすぐ閉じる。話している口は 150ms 周期で開閉する。静止中は再描画しない。首・手の制御は含まない。なでや顔タッチの一時反応は従来のレイヤー `face/*.png` を使う。
+状態のあいだでは、部品の幅と上下の輪郭を経過時間に沿って補間する。まばたきでは目だけを閉じた曲線に寄せ、元の表情へ戻す。各状態の顔の動きは [spec/face-v4.md](spec/face-v4.md) に合わせる。聞いているは通常と同じ顔とまばたきにする。考え中と起動中は寝てると同じ顔にし、8〜15 秒に1回、口を少し開いて戻す。電源オフも寝てると同じ顔にし、まばたきのあと閉じたまま止まる。接続エラーはエラーと同じ顔にし、5〜8 秒おきに一度だけ目を開けてすぐ閉じる。話している口は 150ms 周期で開閉する。静止中は再描画しない。首・手の制御は含まない。なでや顔タッチの一時反応は、v4 の固定背景に、エラーと同じつぶれ目と通常の口を描く。
 
 Windows では Python、Pillow、NumPy と Tk を使い、リポジトリ直下から `python tools/preview_states.py` で確認する。`1`〜`9` と `0` で通常からエラー、`q` 起動中、`w` 電源オフ、`Space` まばたき、`Esc` 終了。プレビューは原画から直接輪郭を読み、実機と同じタイミング設定を使う。色は実機では RGB565 に丸められる。
 
@@ -146,6 +149,4 @@ Windows では Python、Pillow、NumPy と Tk を使い、リポジトリ直下�
 
 通話は SDK の `CONFIG_MUSE_REALTIME_VOICE=y` で有効にする。設定は `sdk/realtime/sdkconfig.defaults` に書く。マイクの音声を Muse の VM へ送り、VM から届く通話の音声をスピーカーで再生する。通話の声はデバイスからは指定せず、Muse 側の声を使う。
 
-会話入力を短く押す（300ms 未満）とハンズフリー通話を始める。通話中にもう一度押すと終了する。通話は、Muse が終了したとき、何も話されず再生もされない状態が既定の 45 秒続いたとき、通話が既定の 900 秒に達したときにも終わる。
-
-長押し（600ms 以上）は音声メモを送る。音声メモへの返事はテキストで届くため、読み上げずキャプションとして表示する。
+会話は IMU のダブルタップでハンズフリー通話を始め、通話中にもう一度ダブルタップすると終了する。通話は、Muse が終了したとき、何も話されず再生もされない状態が既定の 45 秒続いたとき、通話が既定の 900 秒に達したときにも終わる。BOOT ボタンの通話操作は SDK 側に残る。

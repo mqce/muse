@@ -315,6 +315,22 @@ void MuseMoodMachine::onFaceTouch(uint32_t nowMs)
     }
 }
 
+void MuseMoodMachine::onConversationStart(uint32_t nowMs)
+{
+    noteInteraction(nowMs);
+    if (state_ != MuseIdleState::Sleeping) {
+        return;
+    }
+    params_.sleepiness = clampi(params_.sleepiness - 40, kMeterMin, kMeterMax);
+    if (params_.sleepiness >= 90) {
+        params_.sleepiness = 89;
+    }
+    reevaluate(nowMs, linkFatalLatched_);
+    if (state_ != MuseIdleState::Sleeping) {
+        pendingWake_ = true;
+    }
+}
+
 void MuseMoodMachine::onConversationEnd(uint32_t nowMs)
 {
     noteInteraction(nowMs);

@@ -7,23 +7,12 @@
 
 class FaceAnimator {
 public:
-    FaceAnimator(FaceRenderer& renderer);
+    explicit FaceAnimator(FaceRenderer& renderer);
 
-    void begin(uint32_t now);
     void showPortrait(int face, uint32_t now, bool force);
-    bool portraitActive() const { return portrait_; }
-    void setBlinkEnabled(bool enabled, uint32_t now);
     void update(uint32_t now);
-    bool inBlink() const { return portrait_ ? pose_.blink > 0 : stepIndex_ >= 0; }
 
 private:
-    struct Step {
-        const FaceLayer* eyes;
-        uint32_t durationMs;
-    };
-
-    void scheduleNext(uint32_t now);
-    void applyStep(uint32_t now);
     void updatePortrait(uint32_t now);
     void armPortrait(uint32_t now);
     float pulse(uint32_t now, uint32_t start, uint32_t rise, uint32_t hold, uint32_t fall) const;
@@ -31,8 +20,8 @@ private:
     void blinkWindow(uint32_t& minMs, uint32_t& maxMs) const;
 
     FaceRenderer& renderer_;
-    bool portrait_ = false;
     bool frozen_ = false;
+    bool started_ = false;
     int face_ = 0;
     int glanceDir_ = 1;
     portrait::Pose start_{};
@@ -48,7 +37,4 @@ private:
     uint32_t peekAt_ = 0;
     uint32_t speakAt_ = 0;
     uint32_t seqAt_ = 0;
-    bool enabled_ = false;
-    int stepIndex_ = -1;
-    uint32_t nextChangeAt_ = 0;
 };
